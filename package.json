@@ -13,7 +13,8 @@
     "demo": "node --no-warnings src/demo.mjs",
     "test": "node --no-warnings --test \"tests/*.test.mjs\"",
     "panel": "node --no-warnings src/api/servidor.mjs",
-    "n8n:levantar": "docker compose -f ../n8n-local/docker-compose.yml --env-file ../n8n-local/.env up -d"
+    "n8n:levantar": "docker compose -f ../n8n-local/docker-compose.yml --env-file ../n8n-local/.env up -d",
+    "demo:agentes": "node --no-warnings src/demo-agentes.mjs"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.115.0"

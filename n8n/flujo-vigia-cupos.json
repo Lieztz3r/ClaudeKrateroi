@@ -1,4 +1,5 @@
 {
+  "id": "vigiacupos000001",
   "name": "Vigia de la bolsa de cupos",
   "nodes": [
     {
@@ -16,7 +17,10 @@
       "name": "Cada 5 minutos",
       "type": "n8n-nodes-base.scheduleTrigger",
       "typeVersion": 1.2,
-      "position": [-620, 300]
+      "position": [
+        -620,
+        300
+      ]
     },
     {
       "parameters": {
@@ -29,7 +33,10 @@
       "name": "Leer tickets",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
-      "position": [-400, 300],
+      "position": [
+        -400,
+        300
+      ],
       "notes": "El panel corre en el host, no en el contenedor: por eso host.docker.internal y no localhost."
     },
     {
@@ -40,7 +47,10 @@
       "name": "Triage de tickets",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
-      "position": [-180, 300]
+      "position": [
+        -180,
+        300
+      ]
     },
     {
       "parameters": {
@@ -69,7 +79,10 @@
       "name": "Hay cupos sin procesar",
       "type": "n8n-nodes-base.if",
       "typeVersion": 2.2,
-      "position": [60, 180]
+      "position": [
+        60,
+        180
+      ]
     },
     {
       "parameters": {
@@ -86,7 +99,10 @@
       "name": "Barrer hasta la compuerta",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
-      "position": [280, 100],
+      "position": [
+        280,
+        100
+      ],
       "notes": "Procesa cupos liberados y SE DETIENE al abrir una autorizacion. Nunca aprueba."
     },
     {
@@ -116,7 +132,10 @@
       "name": "Requiere una persona",
       "type": "n8n-nodes-base.if",
       "typeVersion": 2.2,
-      "position": [60, 440]
+      "position": [
+        60,
+        440
+      ]
     },
     {
       "parameters": {
@@ -126,7 +145,10 @@
       "name": "Avisar a la persona a cargo",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
-      "position": [280, 440]
+      "position": [
+        280,
+        440
+      ]
     },
     {
       "parameters": {
@@ -143,7 +165,10 @@
       "name": "Auditar equidad",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
-      "position": [500, 100],
+      "position": [
+        500,
+        100
+      ],
       "notes": "Tras cada barrido se reaudita el reparto. La auditoria no bloquea: publica."
     },
     {
@@ -154,35 +179,96 @@
       "name": "Registrar barrido",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
-      "position": [720, 100]
+      "position": [
+        720,
+        100
+      ]
     }
   ],
   "connections": {
     "Cada 5 minutos": {
-      "main": [[{ "node": "Leer tickets", "type": "main", "index": 0 }]]
+      "main": [
+        [
+          {
+            "node": "Leer tickets",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     },
     "Leer tickets": {
-      "main": [[{ "node": "Triage de tickets", "type": "main", "index": 0 }]]
+      "main": [
+        [
+          {
+            "node": "Triage de tickets",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     },
     "Triage de tickets": {
       "main": [
         [
-          { "node": "Hay cupos sin procesar", "type": "main", "index": 0 },
-          { "node": "Requiere una persona", "type": "main", "index": 0 }
+          {
+            "node": "Hay cupos sin procesar",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Requiere una persona",
+            "type": "main",
+            "index": 0
+          }
         ]
       ]
     },
     "Hay cupos sin procesar": {
-      "main": [[{ "node": "Barrer hasta la compuerta", "type": "main", "index": 0 }], []]
+      "main": [
+        [
+          {
+            "node": "Barrer hasta la compuerta",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
     },
     "Barrer hasta la compuerta": {
-      "main": [[{ "node": "Auditar equidad", "type": "main", "index": 0 }]]
+      "main": [
+        [
+          {
+            "node": "Auditar equidad",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     },
     "Auditar equidad": {
-      "main": [[{ "node": "Registrar barrido", "type": "main", "index": 0 }]]
+      "main": [
+        [
+          {
+            "node": "Registrar barrido",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     },
     "Requiere una persona": {
-      "main": [[{ "node": "Avisar a la persona a cargo", "type": "main", "index": 0 }], []]
+      "main": [
+        [
+          {
+            "node": "Avisar a la persona a cargo",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
     }
   },
   "settings": {

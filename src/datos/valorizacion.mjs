@@ -134,7 +134,11 @@ export function impactoDeRonda(metricas, opciones = {}) {
   };
 }
 
-/** Formatea pesos chilenos en millones, que es como se leen estas cifras. */
+/**
+ * Formatea pesos chilenos. Bajo el millon se muestra la cifra completa: decir
+ * "$0 millones" cuando se recuperaron $12.545 es esconder el dato, no resumirlo.
+ */
 export function enMillones(pesos) {
+  if (Math.abs(pesos) < MILLON) return `$${Math.round(pesos).toLocaleString('es-CL')}`;
   return `$${(pesos / MILLON).toLocaleString('es-CL', { maximumFractionDigits: 1 })} millones`;
 }

@@ -54,6 +54,51 @@ body{background:var(--bg);color:var(--fg);font:15px/1.6 var(--font-sans);
 .mono{font-family:var(--font-mono);font-variant-numeric:tabular-nums}
 .num{text-align:right;font-variant-numeric:tabular-nums;font-family:var(--font-mono)}
 
+
+/* ── Paleta de visualizacion ─────────────────────────────────────
+   Validada con el script del skill de dataviz contra las superficies
+   REALES de este panel (#f6f6f6 claro / #090909 oscuro), no contra las
+   del ejemplo. Resultados:
+     · categorica 1-3, todos los pares: PASS en ambos modos
+     · rampa ordinal de 3 pasos (embudo): PASS en ambos modos
+     · divergente azul/rojo: PASS en ambos modos
+   En modo claro las slots 2 y 3 quedan bajo 3:1 contra la superficie, asi
+   que llevan etiqueta visible y vista de tabla (regla de relieve).
+   Una rampa ordinal de 7 pasos FALLA (escalones muy juntos): por eso el
+   histograma de antiguedad usa un solo color y deja que el alto encode.
+   ───────────────────────────────────────────────────────────── */
+:root{
+  --viz-1:#2a78d6; --viz-2:#eb6834; --viz-3:#1baf7a; --viz-neg:#e34948;
+  --viz-o1:#6da7ec; --viz-o2:#2a78d6; --viz-o3:#184f95;
+  --viz-grid:#e1e0d9; --viz-axis:#c3c2b7; --viz-muted:#898781;
+  --viz-ctx:rgba(0,0,0,.16);
+}
+:root:not([data-theme="light"]){
+  --viz-1:#3987e5; --viz-2:#d95926; --viz-3:#199e70; --viz-neg:#e66767;
+  --viz-o1:#9ec5f4; --viz-o2:#3987e5; --viz-o3:#1c5cab;
+  --viz-grid:#2c2c2a; --viz-axis:#383835; --viz-muted:#898781;
+  --viz-ctx:rgba(255,255,255,.18);
+}
+
+.viz{width:100%;max-width:620px;margin:0 auto;overflow:visible;display:block}
+/* Sin tope, un viewBox de 520x190 al 100% de una tarjeta ancha se estira a
+   400px de alto y el grafico domina la pantalla sin decir nada mas. */
+.viz text{font-family:var(--font-sans);fill:var(--viz-muted)}
+.viz .val{fill:var(--fg);font-variant-numeric:tabular-nums}
+.viz .eje{stroke:var(--viz-axis);stroke-width:1}
+.viz .grid{stroke:var(--viz-grid);stroke-width:1}
+.viz .marca{transition:opacity var(--t)}
+.viz:hover .marca{opacity:.5}
+.viz .marca:hover{opacity:1}
+.viz .hit{fill:transparent;cursor:pointer}
+.leyenda{display:flex;flex-wrap:wrap;gap:.35rem .9rem;margin-top:.6rem;font-size:11.5px;color:var(--fg-muted)}
+.leyenda span{display:inline-flex;align-items:center;gap:.35rem}
+.leyenda i{width:9px;height:9px;border-radius:2px;flex:none}
+.viz-pie{display:flex;justify-content:space-between;align-items:center;gap:.5rem;
+         margin-top:.5rem;font-size:11px;color:var(--fg-dim)}
+.viz-tabla{margin-top:.6rem}
+.viz-tabla table{font-size:11.5px}
+
 /* ── Cabecera ───────────────────────────────────────────────── */
 .topbar{position:sticky;top:0;z-index:20;background:color-mix(in srgb,var(--bg) 88%,transparent);
         backdrop-filter:blur(12px);border-bottom:1px solid var(--line)}
@@ -366,10 +411,10 @@ function renderPanorama(e, c) {
             <dt>Suspendidas</dt><dd>${n(i.ofertaPerdida.suspendidas)} (${i.ofertaPerdida.porcentaje}%)</dd>
             <dt>Con aviso suficiente para reasignar</dt><dd class="t-ok">${n(i.ofertaPerdida.reprogramablesConAviso)}</dd>
           </dl>
-          <table style="margin-top:.8rem"><thead><tr><th>Causal</th><th class="num">Casos</th></tr></thead><tbody>
-            ${[...i.ofertaPerdida.causales].sort((a,b)=>b.suspensiones-a.suspensiones).map((x)=>`
-              <tr><td>${esc(x.causa)}</td><td class="num">${n(x.suspensiones)}</td></tr>`).join('')}
-          </tbody></table>
+          <div style="margin-top:.9rem">${barrasH('causas',
+            [...i.ofertaPerdida.causales].sort((a,b)=>b.suspensiones-a.suspensiones)
+              .map((x)=>({ etiqueta: x.causa, valor: x.suspensiones })),
+            { anchoEtiqueta: 172 })}</div>
           <p class="nota">Las causas que <b>no</b> son atribuibles al paciente se conocen con horas o
           días de anticipación. Ahí hay una ventana real para reasignar.</p>
         </div>
@@ -382,16 +427,36 @@ function renderPanorama(e, c) {
             ${kpi(i.egresos.porcentajeAtencionRealizada + '%', 'egresos que sí son atención')}
             ${kpi(i.egresos.porcentajeSinAtencion + '%', 'salen SIN atención', true)}
           </div>
-          <table><thead><tr><th>Causal de egreso</th><th class="num">Registros</th></tr></thead><tbody>
-            <tr><td>Renuncia o rechazo voluntario</td><td class="num">${n(i.egresos.sinAtencion.renunciaORechazo)}</td></tr>
-            <tr><td>Dos inasistencias</td><td class="num">${n(i.egresos.sinAtencion.dosInasistencias)}</td></tr>
-            <tr><td>Contacto no corresponde</td><td class="num">${n(i.egresos.sinAtencion.contactoNoCorresponde)}</td></tr>
-            <tr><td><b>Total sin atención</b></td><td class="num"><b>${n(i.egresos.sinAtencion.total)}</b></td></tr>
-          </tbody></table>
+          ${anillo('egresos', [
+            { etiqueta: 'Atención realizada', valor: i.egresos.atencionRealizada, color: 'var(--viz-ctx)' },
+            { etiqueta: 'Sale SIN atención', valor: i.egresos.sinAtencion.total, color: 'var(--viz-1)' },
+            { etiqueta: 'Otras causales', valor: Math.max(0, i.egresos.total - i.egresos.atencionRealizada - i.egresos.sinAtencion.total), color: 'var(--viz-ctx)' },
+          ], { centro: i.egresos.porcentajeSinAtencion + '%', subtitulo: 'sale sin atención' })}
+
+          <div style="margin-top:.9rem">${barrasH('sinatencion', [
+            { etiqueta: 'Renuncia o rechazo', valor: i.egresos.sinAtencion.renunciaORechazo },
+            { etiqueta: 'Dos inasistencias', valor: i.egresos.sinAtencion.dosInasistencias },
+            { etiqueta: 'Contacto no corresponde', valor: i.egresos.sinAtencion.contactoNoCorresponde },
+          ], { anchoEtiqueta: 168, alto: 20 })}</div>
           <p class="nota">Uno de cada tres egresos no es una atención. <b>No falta solo oferta:
           también se pierde a la persona antes de atenderla.</b> Esa es la razón de que exista un
           agente dedicado a interpretar lo que el paciente contesta.</p>
         </div>
+      </div>
+    </div>
+
+    <div class="card" style="margin-top:1rem">
+      <h3>Antigüedad de la espera en el escenario (histograma oficial)</h3>
+      <div class="in">
+        ${columnas('antiguedad', e.calibracion.histogramaAntiguedad.map((t) => ({
+          etiqueta: ({ menos3m:'<3m', de3a6m:'3-6m', de6a12m:'6-12m', de12a18m:'12-18m',
+                       de18a24m:'18-24m', de24a36m:'2-3a', mas3a:'>3a' })[t.tramo] ?? t.tramo,
+          titulo: `${t.desdeDias}-${t.hastaDias} días`,
+          valor: t.registros,
+        })))}
+        <p class="nota">Un solo color a propósito: el alto ya codifica la magnitud, y una rampa de
+        7 pasos no pasa la separación mínima de luminosidad — colorear cada barra según su largo
+        sería codificar dos veces lo mismo.</p>
       </div>
     </div>
 
@@ -411,6 +476,8 @@ function renderPanorama(e, c) {
         emisor, fallas de contacto y tasa de suspensión salen todas del informe oficial.</p>
       </div>
     </div>`;
+
+  activarTablas(c);
 }
 
 const kpi = (v, t, alto) =>
@@ -437,6 +504,19 @@ function renderOperacion(e, c) {
       </div>
       <div id="zonaDecision"></div>
     </div>
+    <div class="card" style="margin-top:1rem">
+      <h3>De cupo liberado a cupo recuperado</h3>
+      <div class="in">
+        ${embudo('embudo', [
+          { etiqueta: 'Liberados', valor: m.cuposLiberados },
+          { etiqueta: 'Recuperables', valor: m.cuposRecuperables },
+          { etiqueta: 'Confirmados', valor: m.cuposConfirmados },
+        ])}
+        <p class="nota">La caída entre <b>liberados</b> y <b>recuperables</b> es capacidad que se
+        avisó demasiado tarde: es lo que la confirmación anticipada recuperaría.</p>
+      </div>
+    </div>
+
     <div class="card" style="margin-top:1rem">
       <h3>Bitácora de la ronda</h3>
       <div class="in scroll"><ul class="log" id="bitacora"></ul></div>
@@ -466,6 +546,257 @@ function renderOperacion(e, c) {
     || '<li class="vacio">Sin actividad todavía.</li>';
 
   renderDecision(e, $('#zonaDecision'));
+  activarTablas(c);
+}
+
+
+/* ─────────────────────────────────────────────────────────────
+   Graficos: SVG en linea, sin librerias.
+
+   Reglas que se siguen:
+    · la forma la elige el trabajo del dato, no el gusto
+    · marcas finas, extremo redondeado 4px anclado a la linea base
+    · separacion de 2px entre rellenos contiguos, nunca un borde
+    · grilla y ejes en trazo fino recesivo, jamas punteado
+    · leyenda siempre con 2+ series; etiquetas directas selectivas
+    · toda visualizacion tiene su gemela en tabla
+   ───────────────────────────────────────────────────────────── */
+
+/** Envuelve el grafico con su vista de tabla equivalente. */
+function figura(id, svg, filas, encabezados, leyenda) {
+  return `
+    <figure style="margin:0">
+      ${svg}
+      ${leyenda || ''}
+      <div class="viz-pie">
+        <span></span>
+        <button class="btn btn-sm" data-tabla="${id}" aria-expanded="false">Ver tabla</button>
+      </div>
+      <div class="viz-tabla" id="tabla-${id}" hidden>
+        <table><thead><tr>${encabezados.map((h, i) => `<th${i ? ' class="num"' : ''}>${esc(h)}</th>`).join('')}</tr></thead>
+          <tbody>${filas.map((f) => `<tr>${f.map((c, i) => `<td${i ? ' class="num"' : ''}>${esc(c)}</td>`).join('')}</tr>`).join('')}</tbody>
+        </table>
+      </div>
+    </figure>`;
+}
+
+/** Conecta los botones de "Ver tabla". */
+function activarTablas(raiz) {
+  for (const b of raiz.querySelectorAll('[data-tabla]')) {
+    b.onclick = () => {
+      const t = $('#tabla-' + b.dataset.tabla);
+      const abierto = !t.hidden;
+      t.hidden = abierto;
+      b.setAttribute('aria-expanded', String(!abierto));
+      b.textContent = abierto ? 'Ver tabla' : 'Ocultar tabla';
+    };
+  }
+}
+
+/**
+ * Barras horizontales. Una sola serie, un solo color: colorear cada barra
+ * segun su largo seria codificar dos veces lo mismo y gastar el unico canal
+ * libre que queda.
+ */
+function barrasH(id, datos, opciones) {
+  const o = opciones || {};
+  const color = o.color || 'var(--viz-1)';
+  const unidad = o.unidad || '';
+  const alto = o.alto || 22;
+  const max = Math.max(...datos.map((d) => d.valor), 1);
+  const etiq = o.anchoEtiqueta || 150;
+  const W = 520;
+  const H = datos.length * (alto + 8) + 8;
+
+  const marcas = datos.map((d, i) => {
+    const y = i * (alto + 8);
+    const w = Math.max(2, ((W - etiq - 66) * d.valor) / max);
+    return `
+      <text x="${etiq - 8}" y="${y + alto / 2 + 4}" text-anchor="end" font-size="11.5">${esc(d.etiqueta)}</text>
+      <g class="marca">
+        <rect x="${etiq}" y="${y}" width="${w}" height="${alto}" rx="4" fill="${color}"></rect>
+        <text class="val" x="${etiq + w + 7}" y="${y + alto / 2 + 4}" font-size="11.5">${n(d.valor)}${unidad}</text>
+        <title>${esc(d.etiqueta)}: ${n(d.valor)}${unidad}</title>
+      </g>`;
+  }).join('');
+
+  const svg = `<svg class="viz" viewBox="0 0 ${W} ${H}" role="img" aria-label="Grafico de barras">
+      <line class="eje" x1="${etiq}" y1="0" x2="${etiq}" y2="${H - 8}"></line>${marcas}</svg>`;
+
+  return figura(id, svg, datos.map((d) => [d.etiqueta, n(d.valor) + unidad]), ['Categoria', 'Valor']);
+}
+
+/**
+ * Columnas para categorias ordenadas. Un solo color y el alto encode: una
+ * rampa ordinal de 7 pasos no pasa la separacion minima de luminosidad, asi
+ * que meterla seria decorar, no informar.
+ */
+function columnas(id, datos, opciones) {
+  const o = opciones || {};
+  const color = o.color || 'var(--viz-1)';
+  const max = Math.max(...datos.map((d) => d.valor), 1);
+  const W = 520, H = 190, base = 148, x0 = 40;
+  const ancho = (W - x0 - 12) / datos.length;
+
+  const grilla = [0, 0.5, 1].map((f) => {
+    const y = base - f * (base - 16);
+    return `<line class="grid" x1="${x0}" y1="${y}" x2="${W - 6}" y2="${y}"></line>
+            <text x="${x0 - 6}" y="${y + 4}" text-anchor="end" font-size="10">${n(Math.round(max * f))}</text>`;
+  }).join('');
+
+  const marcas = datos.map((d, i) => {
+    const h = Math.max(2, ((base - 16) * d.valor) / max);
+    const x = x0 + i * ancho + 2;
+    const w = ancho - 4;
+    return `<g class="marca">
+        <rect x="${x}" y="${base - h}" width="${w}" height="${h}" rx="4" fill="${color}"></rect>
+        <text x="${x + w / 2}" y="${base + 14}" text-anchor="middle" font-size="9.5">${esc(d.etiqueta)}</text>
+        <title>${esc(d.titulo || d.etiqueta)}: ${n(d.valor)}</title>
+      </g>`;
+  }).join('');
+
+  const svg = `<svg class="viz" viewBox="0 0 ${W} ${H}" role="img" aria-label="Histograma">
+      ${grilla}<line class="eje" x1="${x0}" y1="${base}" x2="${W - 6}" y2="${base}"></line>${marcas}</svg>`;
+
+  return figura(id, svg, datos.map((d) => [d.titulo || d.etiqueta, n(d.valor)]), ['Tramo', 'Registros']);
+}
+
+/**
+ * Anillo. Parte-de-un-todo de un vistazo, maximo 6 segmentos y solo cuando
+ * las magnitudes son claramente distintas. El segmento de contexto va en gris:
+ * la historia es el resto.
+ */
+function anillo(id, datos, opciones) {
+  const o = opciones || {};
+  const total = datos.reduce((a, d) => a + d.valor, 0) || 1;
+  const S = 200, R = 82, r = 52, cx = S / 2, cy = S / 2;
+  let ang = -Math.PI / 2;
+
+  const punto = (a, rad) => [cx + rad * Math.cos(a), cy + rad * Math.sin(a)];
+  const arco = (a0, a1) => {
+    const [x1, y1] = punto(a0, R), [x2, y2] = punto(a1, R);
+    const [x3, y3] = punto(a1, r), [x4, y4] = punto(a0, r);
+    const grande = a1 - a0 > Math.PI ? 1 : 0;
+    return `M${x1} ${y1}A${R} ${R} 0 ${grande} 1 ${x2} ${y2}L${x3} ${y3}A${r} ${r} 0 ${grande} 0 ${x4} ${y4}Z`;
+  };
+
+  const segs = datos.map((d) => {
+    // Separacion de superficie entre segmentos, en vez de dibujar un borde.
+    const brecha = 0.03;
+    const a0 = ang + brecha / 2;
+    ang += (d.valor / total) * Math.PI * 2;
+    const a1 = Math.max(a0 + 0.004, ang - brecha / 2);
+    return `<g class="marca"><path d="${arco(a0, a1)}" fill="${d.color}"></path>
+      <title>${esc(d.etiqueta)}: ${n(d.valor)} (${((d.valor / total) * 100).toFixed(1)}%)</title></g>`;
+  }).join('');
+
+  const svg = `<svg class="viz" viewBox="0 0 ${S} ${S}" style="max-width:200px;margin:0 auto"
+      role="img" aria-label="Grafico de anillo">${segs}
+      <text x="${cx}" y="${cy - 1}" text-anchor="middle" class="val" font-size="22" font-weight="700">${esc(o.centro || '')}</text>
+      <text x="${cx}" y="${cy + 16}" text-anchor="middle" font-size="9.5">${esc(o.subtitulo || '')}</text></svg>`;
+
+  const leyenda = `<div class="leyenda">${datos.map((d) =>
+    `<span><i style="background:${d.color}"></i>${esc(d.etiqueta)} · ${((d.valor / total) * 100).toFixed(1)}%</span>`).join('')}</div>`;
+
+  return figura(id, svg,
+    datos.map((d) => [d.etiqueta, n(d.valor), ((d.valor / total) * 100).toFixed(2) + '%']),
+    ['Causal', 'Registros', 'Participacion'], leyenda);
+}
+
+/** Barras divergentes: por sobre o por debajo del reparto proporcional. */
+function divergente(id, datos, opciones) {
+  const o = opciones || {};
+  const unidad = o.unidad || '';
+  const max = Math.max(...datos.map((d) => Math.abs(d.valor)), 1);
+  const W = 520, alto = 24, etiq = 128;
+  const medio = etiq + (W - etiq - 66) / 2;
+  const H = datos.length * (alto + 6) + 14;
+  const escala = (W - etiq - 66) / 2 / max;
+
+  const marcas = datos.map((d, i) => {
+    const y = i * (alto + 6);
+    const w = Math.max(2, Math.abs(d.valor) * escala);
+    const x = d.valor >= 0 ? medio : medio - w;
+    const color = d.valor >= 0 ? 'var(--viz-1)' : 'var(--viz-neg)';
+    return `
+      <text x="${etiq - 8}" y="${y + alto / 2 + 4}" text-anchor="end" font-size="11">${esc(d.etiqueta)}</text>
+      <g class="marca">
+        <rect x="${x}" y="${y + 2}" width="${w}" height="${alto - 4}" rx="4" fill="${color}"></rect>
+        <text class="val" x="${d.valor >= 0 ? x + w + 6 : x - 6}" y="${y + alto / 2 + 4}"
+              text-anchor="${d.valor >= 0 ? 'start' : 'end'}" font-size="11">${d.valor > 0 ? '+' : ''}${d.valor}${unidad}</text>
+        <title>${esc(d.etiqueta)}: ${d.valor > 0 ? '+' : ''}${d.valor}${unidad} · ${esc(d.nota || '')}</title>
+      </g>`;
+  }).join('');
+
+  const svg = `<svg class="viz" viewBox="0 0 ${W} ${H}" role="img" aria-label="Barras divergentes">
+      <line class="eje" x1="${medio}" y1="0" x2="${medio}" y2="${H - 12}"></line>${marcas}</svg>`;
+
+  const leyenda = `<div class="leyenda">
+      <span><i style="background:var(--viz-1)"></i>recibe mas de lo proporcional</span>
+      <span><i style="background:var(--viz-neg)"></i>recibe menos</span></div>`;
+
+  return figura(id, svg, datos.map((d) => [d.etiqueta, (d.valor > 0 ? '+' : '') + d.valor, d.nota || '']),
+    ['Servicio de Salud', 'Brecha', 'Mediana oficial'], leyenda);
+}
+
+/** Embudo de tres etapas, con la rampa ordinal validada. */
+function embudo(id, etapas) {
+  const max = Math.max(...etapas.map((e) => e.valor), 1);
+  const W = 520, alto = 34;
+  const H = etapas.length * (alto + 14);
+  const tonos = ['var(--viz-o1)', 'var(--viz-o2)', 'var(--viz-o3)'];
+
+  const marcas = etapas.map((e, i) => {
+    const w = Math.max(3, ((W - 250) * e.valor) / max);
+    const y = i * (alto + 14);
+    const pct = ((e.valor / max) * 100).toFixed(0);
+    return `
+      <text x="164" y="${y + alto / 2 + 4}" text-anchor="end" font-size="11.5">${esc(e.etiqueta)}</text>
+      <g class="marca">
+        <rect x="172" y="${y}" width="${w}" height="${alto}" rx="4" fill="${tonos[i] || tonos[2]}"></rect>
+        <text class="val" x="${172 + w + 8}" y="${y + alto / 2}" font-size="12.5" font-weight="600">${n(e.valor)}</text>
+        <text x="${172 + w + 8}" y="${y + alto / 2 + 14}" font-size="9.5">${pct}% de los liberados</text>
+        <title>${esc(e.etiqueta)}: ${n(e.valor)}</title>
+      </g>`;
+  }).join('');
+
+  const svg = `<svg class="viz" viewBox="0 0 ${W} ${H}" role="img" aria-label="Embudo">${marcas}</svg>`;
+  return figura(id, svg, etapas.map((e) => [e.etiqueta, n(e.valor)]), ['Etapa', 'Cupos']);
+}
+
+/** Barras agrupadas: dos series, leyenda obligatoria. */
+function agrupadas(id, grupos, series) {
+  const max = Math.max(...grupos.flatMap((g) => series.map((s) => g[s.clave])), 1);
+  const W = 520, H = 180, base = 138, x0 = 46;
+  const anchoG = (W - x0 - 12) / grupos.length;
+  const anchoB = (anchoG - 16) / series.length;
+
+  const grilla = [0, 0.5, 1].map((f) => {
+    const y = base - f * (base - 16);
+    return `<line class="grid" x1="${x0}" y1="${y}" x2="${W - 6}" y2="${y}"></line>
+            <text x="${x0 - 6}" y="${y + 4}" text-anchor="end" font-size="10">$${(max * f / 1e6).toFixed(0)}M</text>`;
+  }).join('');
+
+  const marcas = grupos.map((g, i) => series.map((s, j) => {
+    const v = g[s.clave];
+    const h = Math.max(2, ((base - 16) * v) / max);
+    const x = x0 + i * anchoG + 8 + j * anchoB + 1;
+    return `<g class="marca">
+        <rect x="${x}" y="${base - h}" width="${anchoB - 2}" height="${h}" rx="4" fill="${s.color}"></rect>
+        <title>${esc(g.etiqueta)} · ${esc(s.nombre)}: ${mm(v)}</title>
+      </g>`;
+  }).join('') + `<text x="${x0 + i * anchoG + anchoG / 2}" y="${base + 14}" text-anchor="middle"
+        font-size="10.5">${esc(g.etiqueta)}</text>`).join('');
+
+  const svg = `<svg class="viz" viewBox="0 0 ${W} ${H}" role="img" aria-label="Barras agrupadas">
+      ${grilla}<line class="eje" x1="${x0}" y1="${base}" x2="${W - 6}" y2="${base}"></line>${marcas}</svg>`;
+
+  const leyenda = `<div class="leyenda">${series.map((s) =>
+    `<span><i style="background:${s.color}"></i>${esc(s.nombre)}</span>`).join('')}</div>`;
+
+  return figura(id, svg,
+    grupos.map((g) => [g.etiqueta].concat(series.map((s) => mm(g[s.clave])))),
+    ['Escenario'].concat(series.map((s) => s.nombre)), leyenda);
 }
 
 const SUGERENCIAS = [
@@ -620,6 +951,14 @@ function pintarEquidad(a) {
     <div class="card">
       <div class="in">
         <p class="t-${tono}" style="font-size:13px">${esc(a.veredicto.texto)}</p>
+        <div style="margin-top:.9rem">${divergente('equidad',
+          a.servicios.map((x) => ({
+            etiqueta: x.servicio,
+            valor: x.brecha,
+            nota: `mediana oficial ${x.medianaOficialDias} días`,
+          })))}</div>
+        <p class="nota">Ordenados de peor a mejor mediana oficial. Si las barras rojas se
+        concentraran arriba, el mecanismo sería regresivo.</p>
         <div class="scroll" style="margin-top:.8rem"><table>
           <thead><tr><th>Servicio de Salud</th><th class="num">Mediana of.</th>
           <th class="num">En espera</th><th class="num">Asignados</th>
@@ -692,13 +1031,13 @@ function renderImpacto(e, c) {
     <div class="card" style="margin-top:1rem">
       <h3>Escenarios nacionales — no son resultados de este sistema</h3>
       <div class="in">
-        <table><thead><tr><th>Recuperado</th><th class="num">Consultas</th>
-          <th class="num">Valor MAI</th><th class="num">Valor MLE</th></tr></thead>
-          <tbody>${e.escenarios.map((s) => `<tr>
-            <td>${Math.round(s.porcentaje * 100)} %</td>
-            <td class="num">${n(s.consultasRecuperadas)}</td>
-            <td class="num">${mm(s.valorMai)}</td>
-            <td class="num">${mm(s.valorMle)}</td></tr>`).join('')}</tbody></table>
+        ${agrupadas('escenarios',
+          e.escenarios.map((s) => ({
+            etiqueta: Math.round(s.porcentaje * 100) + '% · ' + n(s.consultasRecuperadas) + ' consultas',
+            valorMai: s.valorMai, valorMle: s.valorMle,
+          })),
+          [{ clave: 'valorMai', nombre: 'Arancel MAI', color: 'var(--viz-1)' },
+           { clave: 'valorMle', nombre: 'Arancel MLE', color: 'var(--viz-2)' }])}
         <p class="nota"><b>La brecha.</b> ${esc(i.brecha.texto)}</p>
         <p class="${cf.activa ? 't-ok' : 't-aviso'}" style="font-size:12.5px">
           ${cf.activa ? '<b>Confirmación anticipada activa:</b> ' + esc(cf.explicacion)

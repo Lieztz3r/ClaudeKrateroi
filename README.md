@@ -292,6 +292,25 @@ Ver [`n8n/README.md`](n8n/README.md) y [`REQUIREMENTS.md`](REQUIREMENTS.md).
 
 ---
 
+**Gráficos:** SVG en línea, sin librerías. La paleta se validó con el script del skill de
+dataviz **contra las superficies reales de este panel** (`#f6f6f6` claro / `#090909` oscuro),
+no contra las del ejemplo: categórica 1-3 en todos los pares, rampa ordinal de 3 pasos y
+divergente azul/rojo pasan todos los checks en ambos modos.
+
+| Gráfico | Forma | Por qué esa |
+|---|---|---|
+| Causas de suspensión | barras horizontales, un color | categorías nominales: colorear por largo sería codificar dos veces |
+| Cómo sale la gente de la lista | anillo de 3 segmentos + barras del desglose | parte-de-un-todo de un vistazo; las 3 causas van aparte porque como porciones eran astillas |
+| Antigüedad de la espera | columnas, un color | una rampa ordinal de **7 pasos falla** la separación mínima de luminosidad |
+| De liberado a recuperado | embudo, rampa ordinal de 3 pasos | etapas ordenadas |
+| Equidad territorial | barras divergentes azul/rojo | por sobre o por debajo del reparto proporcional |
+| Escenarios nacionales | barras agrupadas, 2 series | dos aranceles sobre el mismo eje |
+
+Cada gráfico trae su **gemela en tabla** (botón "Ver tabla"), tooltip por marca y separación de
+2 px entre rellenos en vez de bordes. Sin eje doble en ninguno.
+
+---
+
 ## Cumplimiento
 
 | Norma | Cómo se aborda |

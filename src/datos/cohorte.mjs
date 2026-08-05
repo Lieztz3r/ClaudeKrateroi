@@ -226,6 +226,14 @@ export function generarRonda(opciones = {}) {
       pacientes: pacientes.length,
       cuposLiberados: cupos.length,
       registrosOficialesEscenario: totalRegistros(servicios),
+      // Histograma oficial agregado del escenario: la suma real de los 7 tramos
+      // de antiguedad de los Servicios incluidos (Tabla 17).
+      histogramaAntiguedad: TRAMOS.map((t) => ({
+        tramo: t.clave,
+        desdeDias: t.desde,
+        hastaDias: t.hasta,
+        registros: servicios.reduce((a, s) => a + (s.antiguedad[t.clave] ?? 0), 0),
+      })),
       medianaOficialMin: Math.min(...servicios.map((s) => s.cne.medianaDias)),
       medianaOficialMax: Math.max(...servicios.map((s) => s.cne.medianaDias)),
       semilla: opciones.semilla ?? CONFIG.semilla,
