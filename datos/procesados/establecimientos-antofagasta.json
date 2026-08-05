@@ -1,0 +1,252 @@
+{
+  "fuente": {
+    "documento": "Informe Glosa 06, Ley 21.796 de Presupuestos 2026 - primer trimestre 2026",
+    "organismo": "Ministerio de Salud de Chile, Subsecretaria de Redes Asistenciales",
+    "sistemas": [
+      "SIGTE",
+      "SIGGES",
+      "REM A21 (DEIS)"
+    ],
+    "fechaCorte": "2026-03-31",
+    "url": "https://www.minsal.cl/wp-content/uploads/2026/07/Glosa-06-letra-a-b-c-i-j-k-comun-a-la-partida-1er-trimestre-1.pdf",
+    "licencia": "Documento publico de transparencia activa (Ley 20.285)",
+    "tabla": 28,
+    "descripcion": "Registros y percentiles de dias de espera por establecimiento, Region de Antofagasta",
+    "sha256Pdf": "eed1e288e8572bc87daefb4b366ebe915fe6b8b0563fc9abec1d746632bafefb"
+  },
+  "datos": {
+    "total": {
+      "registros": 104714,
+      "promedioDias": 408,
+      "p10": 55,
+      "medianaDias": 308,
+      "p90": 929
+    },
+    "establecimientos": [
+      {
+        "establecimiento": "COSAM Calama",
+        "registros": 73,
+        "promedioDias": 253,
+        "p10": 131,
+        "medianaDias": 221,
+        "p90": 446
+      },
+      {
+        "establecimiento": "COSAM Central",
+        "registros": 48,
+        "promedioDias": 528,
+        "p10": 245,
+        "medianaDias": 318,
+        "p90": 1049
+      },
+      {
+        "establecimiento": "COSAM Norte",
+        "registros": 174,
+        "promedioDias": 242,
+        "p10": 156,
+        "medianaDias": 244,
+        "p90": 323
+      },
+      {
+        "establecimiento": "COSAM Sur",
+        "registros": 40,
+        "promedioDias": 103,
+        "p10": 26,
+        "medianaDias": 55,
+        "p90": 154
+      },
+      {
+        "establecimiento": "Centro Comunitario de Salud Familiar Alemania",
+        "registros": 15,
+        "promedioDias": 153,
+        "p10": 35,
+        "medianaDias": 166,
+        "p90": 210
+      },
+      {
+        "establecimiento": "Centro Comunitario de Salud Familiar Antofagasta",
+        "registros": 15,
+        "promedioDias": 390,
+        "p10": 41,
+        "medianaDias": 251,
+        "p90": 1032
+      },
+      {
+        "establecimiento": "Centro Comunitario de Salud Familiar Coviefi",
+        "registros": 3,
+        "promedioDias": 110,
+        "p10": 83,
+        "medianaDias": 83,
+        "p90": 149
+      },
+      {
+        "establecimiento": "Centro Comunitario de Salud Familiar Oasis",
+        "registros": 18,
+        "promedioDias": 247,
+        "p10": 22,
+        "medianaDias": 114,
+        "p90": 219
+      },
+      {
+        "establecimiento": "Centro Comunitario de Salud Familiar Sur",
+        "registros": 11,
+        "promedioDias": 74,
+        "p10": 22,
+        "medianaDias": 60,
+        "p90": 111
+      },
+      {
+        "establecimiento": "Centro Oncológico del Norte (CON)",
+        "registros": 66,
+        "promedioDias": 299,
+        "p10": 77,
+        "medianaDias": 272,
+        "p90": 490
+      },
+      {
+        "establecimiento": "Centro de Salud Familiar Alemania de Calama",
+        "registros": 243,
+        "promedioDias": 255,
+        "p10": 27,
+        "medianaDias": 287,
+        "p90": 428
+      },
+      {
+        "establecimiento": "Centro de Salud Familiar Antonio Rendic (Ex Cautín)",
+        "registros": 107,
+        "promedioDias": 624,
+        "p10": 61,
+        "medianaDias": 711,
+        "p90": 1067
+      },
+      {
+        "establecimiento": "Centro de Salud Familiar Central Oriente de Antofagasta",
+        "registros": 98,
+        "promedioDias": 442,
+        "p10": 31,
+        "medianaDias": 214,
+        "p90": 1210
+      },
+      {
+        "establecimiento": "Centro de Salud Familiar Central de Calama",
+        "registros": 94,
+        "promedioDias": 237,
+        "p10": 11,
+        "medianaDias": 62,
+        "p90": 960
+      },
+      {
+        "establecimiento": "Centro de Salud Familiar Centro Sur de Antofagasta",
+        "registros": 1167,
+        "promedioDias": 309,
+        "p10": 25,
+        "medianaDias": 168,
+        "p90": 772
+      },
+      {
+        "establecimiento": "Centro de Salud Familiar Corvallis",
+        "registros": 158,
+        "promedioDias": 524,
+        "p10": 56,
+        "medianaDias": 528,
+        "p90": 982
+      },
+      {
+        "establecimiento": "Centro de Salud Familiar Dra. Maria Cristina Rojas Neumann",
+        "registros": 423,
+        "promedioDias": 397,
+        "p10": 65,
+        "medianaDias": 272,
+        "p90": 1027
+      },
+      {
+        "establecimiento": "Centro de Salud Familiar Juan Pablo II de Antofagasta",
+        "registros": 1437,
+        "promedioDias": 236,
+        "p10": 18,
+        "medianaDias": 134,
+        "p90": 615
+      },
+      {
+        "establecimiento": "Centro de Salud Familiar Montt",
+        "registros": 106,
+        "promedioDias": 130,
+        "p10": 12,
+        "medianaDias": 68,
+        "p90": 376
+      },
+      {
+        "establecimiento": "Centro de Salud Familiar Norponiente",
+        "registros": 70,
+        "promedioDias": 255,
+        "p10": 32,
+        "medianaDias": 218,
+        "p90": 541
+      },
+      {
+        "establecimiento": "Centro de Salud Familiar Norte de Antofagasta",
+        "registros": 180,
+        "promedioDias": 535,
+        "p10": 125,
+        "medianaDias": 536,
+        "p90": 994
+      },
+      {
+        "establecimiento": "Centro de Salud Familiar San Pedro Atacama",
+        "registros": 12,
+        "promedioDias": 86,
+        "p10": 33,
+        "medianaDias": 61,
+        "p90": 188
+      },
+      {
+        "establecimiento": "Centro de Salud Familiar Valdivieso",
+        "registros": 851,
+        "promedioDias": 251,
+        "p10": 20,
+        "medianaDias": 148,
+        "p90": 635
+      },
+      {
+        "establecimiento": "Hospital 21 de Mayo (Taltal)",
+        "registros": 220,
+        "promedioDias": 252,
+        "p10": 28,
+        "medianaDias": 176,
+        "p90": 533
+      },
+      {
+        "establecimiento": "Hospital Dr. Carlos Cisternas (Calama)",
+        "registros": 22981,
+        "promedioDias": 401,
+        "p10": 56,
+        "medianaDias": 315,
+        "p90": 880
+      },
+      {
+        "establecimiento": "Hospital Dr. Leonardo Guzmán (Antofagasta)",
+        "registros": 75746,
+        "promedioDias": 419,
+        "p10": 61,
+        "medianaDias": 316,
+        "p90": 958
+      },
+      {
+        "establecimiento": "Hospital Dr. Marcos Macuada (Tocopilla)",
+        "registros": 268,
+        "promedioDias": 288,
+        "p10": 56,
+        "medianaDias": 231,
+        "p90": 627
+      },
+      {
+        "establecimiento": "Hospital de Mejillones",
+        "registros": 90,
+        "promedioDias": 167,
+        "p10": 13,
+        "medianaDias": 101,
+        "p90": 388
+      }
+    ]
+  }
+}

@@ -1,0 +1,225 @@
+{
+  "fuente": {
+    "documento": "Informe Glosa 06, Ley 21.796 de Presupuestos 2026 - primer trimestre 2026",
+    "organismo": "Ministerio de Salud de Chile, Subsecretaria de Redes Asistenciales",
+    "sistemas": [
+      "SIGTE",
+      "SIGGES",
+      "REM A21 (DEIS)"
+    ],
+    "fechaCorte": "2026-03-31",
+    "url": "https://www.minsal.cl/wp-content/uploads/2026/07/Glosa-06-letra-a-b-c-i-j-k-comun-a-la-partida-1er-trimestre-1.pdf",
+    "licencia": "Documento publico de transparencia activa (Ley 20.285)",
+    "tabla": 24,
+    "descripcion": "Registros y personas egresadas de lista de espera por causal",
+    "sha256Pdf": "eed1e288e8572bc87daefb4b366ebe915fe6b8b0563fc9abec1d746632bafefb"
+  },
+  "datos": {
+    "total": {
+      "registros": 764882,
+      "personas": 685351
+    },
+    "causales": [
+      {
+        "codigo": 0,
+        "causal": "GES",
+        "cneRegistros": 3560,
+        "cnePersonas": 3504,
+        "iqRegistros": 168,
+        "iqPersonas": 162,
+        "totalRegistros": 3728,
+        "totalPersonas": 3665
+      },
+      {
+        "codigo": 1,
+        "causal": "Atención realizada",
+        "cneRegistros": 445280,
+        "cnePersonas": 414551,
+        "iqRegistros": 61429,
+        "iqPersonas": 56073,
+        "totalRegistros": 506709,
+        "totalPersonas": 460857
+      },
+      {
+        "codigo": 2,
+        "causal": "Procedimiento informado",
+        "cneRegistros": null,
+        "cnePersonas": null,
+        "iqRegistros": null,
+        "iqPersonas": null,
+        "totalRegistros": null,
+        "totalPersonas": null
+      },
+      {
+        "codigo": 4,
+        "causal": "Atención otorgada en el extrasistema",
+        "cneRegistros": 7737,
+        "cnePersonas": 7702,
+        "iqRegistros": 1686,
+        "iqPersonas": 1569,
+        "totalRegistros": 9423,
+        "totalPersonas": 9268
+      },
+      {
+        "codigo": 5,
+        "causal": "Cambio de asegurador",
+        "cneRegistros": 582,
+        "cnePersonas": 571,
+        "iqRegistros": 36,
+        "iqPersonas": 33,
+        "totalRegistros": 618,
+        "totalPersonas": 603
+      },
+      {
+        "codigo": 6,
+        "causal": "Renuncia o rechazo voluntario del usuario",
+        "cneRegistros": 37860,
+        "cnePersonas": 37381,
+        "iqRegistros": 6166,
+        "iqPersonas": 5669,
+        "totalRegistros": 44026,
+        "totalPersonas": 42977
+      },
+      {
+        "codigo": 7,
+        "causal": "Recuperación espontánea",
+        "cneRegistros": 419,
+        "cnePersonas": 417,
+        "iqRegistros": 532,
+        "iqPersonas": 495,
+        "totalRegistros": 951,
+        "totalPersonas": 912
+      },
+      {
+        "codigo": 8,
+        "causal": "Dos inasistencias",
+        "cneRegistros": 21130,
+        "cnePersonas": 20942,
+        "iqRegistros": 1093,
+        "iqPersonas": 1021,
+        "totalRegistros": 22223,
+        "totalPersonas": 21945
+      },
+      {
+        "codigo": 9,
+        "causal": "Fallecimiento (cifras preliminares) *",
+        "cneRegistros": 8147,
+        "cnePersonas": 5974,
+        "iqRegistros": 746,
+        "iqPersonas": 652,
+        "totalRegistros": 8893,
+        "totalPersonas": 6373
+      },
+      {
+        "codigo": 10,
+        "causal": "Solicitud de indicación duplicada",
+        "cneRegistros": 4265,
+        "cnePersonas": 4127,
+        "iqRegistros": 719,
+        "iqPersonas": 664,
+        "totalRegistros": 4984,
+        "totalPersonas": 4788
+      },
+      {
+        "codigo": 11,
+        "causal": "Contacto no corresponde",
+        "cneRegistros": 13872,
+        "cnePersonas": 13577,
+        "iqRegistros": 684,
+        "iqPersonas": 638,
+        "totalRegistros": 14556,
+        "totalPersonas": 14212
+      },
+      {
+        "codigo": 12,
+        "causal": "No corresponde realizar cirugía",
+        "cneRegistros": null,
+        "cnePersonas": null,
+        "iqRegistros": 2368,
+        "iqPersonas": 2227,
+        "totalRegistros": 2368,
+        "totalPersonas": 2227
+      },
+      {
+        "codigo": 13,
+        "causal": "Traslado coordinado",
+        "cneRegistros": 768,
+        "cnePersonas": 690,
+        "iqRegistros": 206,
+        "iqPersonas": 176,
+        "totalRegistros": 974,
+        "totalPersonas": 856
+      },
+      {
+        "codigo": 14,
+        "causal": "No pertinencia",
+        "cneRegistros": 17526,
+        "cnePersonas": 17135,
+        "iqRegistros": null,
+        "iqPersonas": null,
+        "totalRegistros": 17526,
+        "totalPersonas": 17135
+      },
+      {
+        "codigo": 15,
+        "causal": "Error de Registro",
+        "cneRegistros": 8903,
+        "cnePersonas": 8699,
+        "iqRegistros": 423,
+        "iqPersonas": 394,
+        "totalRegistros": 9326,
+        "totalPersonas": 9092
+      },
+      {
+        "codigo": 16,
+        "causal": "Atención por Resolutividad",
+        "cneRegistros": 69429,
+        "cnePersonas": 68352,
+        "iqRegistros": 7115,
+        "iqPersonas": 6799,
+        "totalRegistros": 76544,
+        "totalPersonas": 74961
+      },
+      {
+        "codigo": 17,
+        "causal": "Atención por Telemedicina",
+        "cneRegistros": 9508,
+        "cnePersonas": 9122,
+        "iqRegistros": null,
+        "iqPersonas": null,
+        "totalRegistros": 9508,
+        "totalPersonas": 9122
+      },
+      {
+        "codigo": 18,
+        "causal": "Modificación de la condición clínico-diagnóstica",
+        "cneRegistros": 6119,
+        "cnePersonas": 6067,
+        "iqRegistros": 620,
+        "iqPersonas": 550,
+        "totalRegistros": 6739,
+        "totalPersonas": 6617
+      },
+      {
+        "codigo": 19,
+        "causal": "Hospital Digital",
+        "cneRegistros": 16425,
+        "cnePersonas": 16090,
+        "iqRegistros": null,
+        "iqPersonas": null,
+        "totalRegistros": 16425,
+        "totalPersonas": 16090
+      },
+      {
+        "codigo": 99,
+        "causal": "Técnico Administrativa",
+        "cneRegistros": 8594,
+        "cnePersonas": 8466,
+        "iqRegistros": 767,
+        "iqPersonas": 712,
+        "totalRegistros": 9361,
+        "totalPersonas": 9172
+      }
+    ]
+  }
+}

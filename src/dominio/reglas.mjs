@@ -1,0 +1,252 @@
+/**
+ * Motor determinista. Funciones puras, versionadas y probadas.
+ *
+ * Reparto de poder del sistema, y es deliberado:
+ *
+ *   El motor de reglas decide QUIEN es elegible y en QUE ORDEN.
+ *   Claude conversa, interpreta y explica.
+ *   La persona funcionaria autoriza los efectos.
+ *
+ * Ninguna de esas tres capas puede hacer el trabajo de otra. En particular el
+ * modelo no puede alterar el orden: si pudiera, la prioridad clinica pasaria a
+ * depender de una salida no reproducible, y eso ademas de ser mala ingenieria
+ * chocaria con el derecho a no ser objeto de decisiones automatizadas que la
+ * Ley 21.719 reconoce desde el 01-12-2026.
+ */
+
+import { createHash } from 'node:crypto';
+
+export const VERSION_ELEGIBILIDAD = 'elegibilidad-v1.2.0';
+export const VERSION_ORDEN = 'orden-v1.1.0';
+
+/** Peso institucional de cada banda de prioridad. Lo define el prestador. */
+const RANGO_PRIORIDAD = Object.freeze({ URGENTE: 4, ALTA: 3, MEDIA: 2, BAJA: 1 });
+
+export const ESTADO_ELEGIBILIDAD = Object.freeze({
+  ELEGIBLE: 'ELEGIBLE',
+  REVISION_REQUERIDA: 'REVISION_REQUERIDA',
+  NO_ELEGIBLE: 'NO_ELEGIBLE',
+});
+
+/**
+ * Evalua si un paciente puede ocupar un cupo concreto.
+ *
+ * Las causales estan codificadas para que cada descarte sea explicable ante el
+ * paciente y auditable por la Contraloria. No existe la categoria "el sistema
+ * lo descarto": todo descarte tiene un codigo y un texto.
+ *
+ * @param {object} cupo
+ * @param {object} paciente
+ * @returns {{estado: string, motivos: Array<{codigo: string, texto: string}>,
+ *   pendientes: Array<{codigo: string, texto: string}>, version: string}}
+ */
+export function evaluarElegibilidad(cupo, paciente, opciones = {}) {
+  const motivos = [];
+  const pendientes = [];
+  const descartes = [];
+
+  if (paciente.especialidad !== cupo.especialidad) {
+    descartes.push({
+      codigo: 'ESPECIALIDAD_DISTINTA',
+      texto: `La interconsulta es de ${paciente.especialidad} y el cupo es de ${cupo.especialidad}.`,
+    });
+  } else {
+    motivos.push({ codigo: 'ESPECIALIDAD_COINCIDE', texto: `Misma prestacion: ${cupo.especialidad}.` });
+  }
+
+  if (paciente.servicioSalud !== cupo.servicioSalud) {
+    descartes.push({
+      codigo: 'FUERA_DE_RED',
+      texto: 'El paciente pertenece a otro Servicio de Salud.',
+    });
+  }
+
+  if (!paciente.derivacionVigente) {
+    // Descarte para ESTE cupo, no salida de la lista. La derivacion vencida se
+    // renueva; el reloj de espera de la persona no se reinicia nunca.
+    descartes.push({
+      codigo: 'DERIVACION_VENCIDA',
+      texto: 'La derivacion perdio vigencia y debe renovarse antes de agendar. El paciente conserva su antiguedad.',
+    });
+  } else {
+    motivos.push({ codigo: 'DERIVACION_VIGENTE', texto: 'Derivacion vigente.' });
+  }
+
+  // Un cupo que se libera con pocas horas de aviso solo sirve para quien puede
+  // moverse de inmediato. Esto no es una virtud del paciente: es una
+  // restriccion fisica del cupo, y por eso no penaliza en el orden general.
+  if (cupo.horasDeAviso < 24 && !paciente.disponibilidadInmediata) {
+    descartes.push({
+      codigo: 'SIN_DISPONIBILIDAD_INMEDIATA',
+      texto: `El cupo se libero con ${cupo.horasDeAviso} h de aviso y el paciente no declara disponibilidad inmediata.`,
+    });
+  }
+
+  // MODO COPIA LITERAL. Reproduce el filtro de pertinencia tal como viene de
+  // los sistemas de referencia, y existe unicamente para poder demostrar el
+  // contraste en la simulacion. No debe usarse en produccion: ver la nota que
+  // sigue y src/dominio/equidad.mjs.
+  if (opciones.bloquearIncompletas && !paciente.datasetCompleto) {
+    descartes.push({
+      codigo: 'DATASET_INCOMPLETO_LITERAL',
+      texto: 'Dataset minimo incompleto. [MODO LITERAL] Excluye al paciente de la ronda.',
+    });
+  }
+
+  if (descartes.length > 0) {
+    return { estado: ESTADO_ELEGIBILIDAD.NO_ELEGIBLE, motivos: descartes, pendientes: [], version: VERSION_ELEGIBILIDAD };
+  }
+
+  // ---------------------------------------------------------------------
+  // Lo que sigue NO descarta. Genera pendientes.
+  //
+  // La primera version de este motor trataba el dataset incompleto como causal
+  // de no elegibilidad, copiando el filtro de pertinencia tal como viene de los
+  // sistemas de referencia. Al medir el resultado por establecimiento emisor
+  // aparecio el problema: la completitud de una interconsulta es un atributo
+  // del CESFAM que la emite, no de la persona que espera. Filtrar por
+  // completitud es filtrar por territorio, y no se ve auditando las variables
+  // del modelo (no hay ningun campo "comuna" en el filtro) sino unicamente
+  // midiendo el resultado por territorio.
+  //
+  // Correccion: la exigencia recae sobre el establecimiento. El paciente entra
+  // igual, y lo que se emite es una tarea de completitud al emisor mas un
+  // indicador publicable de su tasa. Ver src/dominio/equidad.mjs.
+  // ---------------------------------------------------------------------
+  if (!paciente.datasetCompleto) {
+    pendientes.push({
+      codigo: 'DATASET_INCOMPLETO',
+      texto: 'Faltan antecedentes en la interconsulta. Se emite tarea al establecimiento emisor; no afecta el lugar del paciente.',
+    });
+  }
+
+  if (!paciente.contactoVerificado) {
+    pendientes.push({
+      codigo: 'CONTACTO_NO_VERIFICADO',
+      texto: 'Los datos de contacto no estan confirmados. Requiere verificacion antes de ofertar.',
+    });
+  }
+
+  motivos.push({
+    codigo: 'ANTIGUEDAD',
+    texto: `${paciente.diasEspera} dias acumulados en lista de espera.`,
+  });
+
+  return {
+    estado: pendientes.length > 0 ? ESTADO_ELEGIBILIDAD.REVISION_REQUERIDA : ESTADO_ELEGIBILIDAD.ELEGIBLE,
+    motivos,
+    pendientes,
+    version: VERSION_ELEGIBILIDAD,
+  };
+}
+
+/**
+ * Ordena candidatos elegibles.
+ *
+ * Tuplas, no puntaje. Un puntaje unico permite que una ventaja administrativa
+ * compense una desventaja clinica sin que nadie lo note; una tupla obliga a que
+ * la prioridad institucional gane siempre, y solo desempate por antiguedad.
+ *
+ * Orden: prioridad institucional desc, luego antiguedad desc, luego id asc
+ * (desempate estable y reproducible).
+ *
+ * @param {Array<{paciente: object}>} candidatos
+ */
+export function ordenar(candidatos) {
+  return [...candidatos].sort((a, b) => {
+    const porPrioridad = RANGO_PRIORIDAD[b.paciente.prioridad] - RANGO_PRIORIDAD[a.paciente.prioridad];
+    if (porPrioridad !== 0) return porPrioridad;
+
+    const porEspera = b.paciente.diasEspera - a.paciente.diasEspera;
+    if (porEspera !== 0) return porEspera;
+
+    return a.paciente.id.localeCompare(b.paciente.id);
+  });
+}
+
+/**
+ * Pasaporte de Preparacion.
+ *
+ * Copia directa de lo que hacen las plataformas hospitalarias chinas antes de
+ * entregar un cupo de suplencia: no basta con que el paciente sea el siguiente
+ * en la cola, tiene que poder ocuparlo. Un cupo entregado a alguien que no
+ * puede llegar, o que llega sin el examen exigido, se pierde dos veces.
+ *
+ * El pasaporte es puramente descriptivo. No ordena ni excluye: le dice al
+ * funcionario que falta y a que agente hay que pedirselo.
+ *
+ * @param {object} paciente
+ * @returns {{estado: string, items: Array<object>, faltantes: Array<string>}}
+ */
+export function pasaporte(paciente) {
+  const items = [
+    { clave: 'contacto', etiqueta: 'Datos de contacto confirmados', ok: paciente.contactoVerificado, responsable: 'agente-barreras' },
+    { clave: 'derivacion', etiqueta: 'Derivacion vigente', ok: paciente.derivacionVigente, responsable: 'establecimiento-emisor' },
+    { clave: 'antecedentes', etiqueta: 'Dataset minimo de la interconsulta', ok: paciente.datasetCompleto, responsable: 'establecimiento-emisor' },
+    { clave: 'traslado', etiqueta: 'Puede asistir con aviso corto', ok: paciente.disponibilidadInmediata, responsable: 'agente-barreras' },
+    { clave: 'preconsulta', etiqueta: 'Preconsulta estructurada', ok: Boolean(paciente.preconsulta), responsable: 'agente-preconsulta' },
+  ];
+
+  const faltantes = items.filter((i) => !i.ok).map((i) => i.clave);
+  const bloqueantes = faltantes.filter((f) => f === 'contacto' || f === 'derivacion');
+
+  return {
+    estado: bloqueantes.length > 0 ? 'NO_PREPARADO' : faltantes.length > 0 ? 'PREPARADO_CON_PENDIENTES' : 'PREPARADO',
+    items,
+    faltantes,
+  };
+}
+
+/**
+ * Huella de la evidencia revisada por la persona que autoriza.
+ *
+ * Sin esto, una aprobacion es un cheque en blanco: se podria aprobar al
+ * candidato A y ejecutar sobre el candidato B. El backend recalcula este hash
+ * antes de cada escritura sensible y rechaza si no coincide.
+ */
+export function huellaCandidato({ cupo, paciente, elegibilidad, rango }) {
+  const material = JSON.stringify({
+    cupo: cupo.id,
+    paciente: paciente.id,
+    especialidad: cupo.especialidad,
+    prioridad: paciente.prioridad,
+    diasEspera: paciente.diasEspera,
+    estado: elegibilidad.estado,
+    pendientes: elegibilidad.pendientes.map((p) => p.codigo).sort(),
+    rango,
+    versionElegibilidad: VERSION_ELEGIBILIDAD,
+    versionOrden: VERSION_ORDEN,
+  });
+  return `sha256:${createHash('sha256').update(material).digest('hex')}`;
+}
+
+/**
+ * Ejecuta el motor completo sobre una bolsa de pacientes para un cupo.
+ * Es la unica funcion que las herramientas del agente pueden invocar.
+ */
+export function evaluarBolsa(cupo, pacientes, { maxCandidatos = 6, bloquearIncompletas = false } = {}) {
+  const evaluados = pacientes.map((paciente) => ({
+    paciente,
+    elegibilidad: evaluarElegibilidad(cupo, paciente, { bloquearIncompletas }),
+  }));
+
+  const descartados = evaluados.filter((e) => e.elegibilidad.estado === ESTADO_ELEGIBILIDAD.NO_ELEGIBLE);
+  const admitidos = evaluados.filter((e) => e.elegibilidad.estado !== ESTADO_ELEGIBILIDAD.NO_ELEGIBLE);
+
+  const ordenados = ordenar(admitidos).slice(0, maxCandidatos).map((c, i) => ({
+    ...c,
+    rango: i + 1,
+    pasaporte: pasaporte(c.paciente),
+    huella: huellaCandidato({ cupo, paciente: c.paciente, elegibilidad: c.elegibilidad, rango: i + 1 }),
+  }));
+
+  return {
+    candidatos: ordenados,
+    descartados: descartados.map((d) => ({
+      pacienteId: d.paciente.id,
+      motivos: d.elegibilidad.motivos,
+    })),
+    versionElegibilidad: VERSION_ELEGIBILIDAD,
+    versionOrden: VERSION_ORDEN,
+  };
+}

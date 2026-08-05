@@ -1,0 +1,78 @@
+{
+  "fuente": {
+    "documento": "Informe Glosa 06, Ley 21.796 de Presupuestos 2026 - primer trimestre 2026",
+    "organismo": "Ministerio de Salud de Chile, Subsecretaria de Redes Asistenciales",
+    "sistemas": [
+      "SIGTE",
+      "SIGGES",
+      "REM A21 (DEIS)"
+    ],
+    "fechaCorte": "2026-03-31",
+    "url": "https://www.minsal.cl/wp-content/uploads/2026/07/Glosa-06-letra-a-b-c-i-j-k-comun-a-la-partida-1er-trimestre-1.pdf",
+    "licencia": "Documento publico de transparencia activa (Ley 20.285)",
+    "tabla": 16,
+    "descripcion": "Registros en espera de CNE odontologica por especialidad",
+    "sha256Pdf": "eed1e288e8572bc87daefb4b366ebe915fe6b8b0563fc9abec1d746632bafefb"
+  },
+  "datos": {
+    "total": 531550,
+    "especialidades": [
+      {
+        "especialidad": "Rehabilitación oral removible",
+        "registros": 144549
+      },
+      {
+        "especialidad": "Ortodoncia y ortopedia dentomaxilofacial",
+        "registros": 109549
+      },
+      {
+        "especialidad": "Endodoncia",
+        "registros": 78286
+      },
+      {
+        "especialidad": "Cirugía y traumatología bucomaxilofacial",
+        "registros": 73049
+      },
+      {
+        "especialidad": "Periodoncia",
+        "registros": 33874
+      },
+      {
+        "especialidad": "Odontopediatría",
+        "registros": 23073
+      },
+      {
+        "especialidad": "Trastornos temporomandibulares y dolor orofacial",
+        "registros": 19677
+      },
+      {
+        "especialidad": "Implantología bucomaxilofacial",
+        "registros": 18976
+      },
+      {
+        "especialidad": "Rehabilitación oral fija",
+        "registros": 15869
+      },
+      {
+        "especialidad": "Patología oral",
+        "registros": 7745
+      },
+      {
+        "especialidad": "Cirugía bucal",
+        "registros": 2957
+      },
+      {
+        "especialidad": "Odontogeriatría",
+        "registros": 2717
+      },
+      {
+        "especialidad": "Imagenología oral y maxilofacial",
+        "registros": 1186
+      },
+      {
+        "especialidad": "Somatoprótesis",
+        "registros": 43
+      }
+    ]
+  }
+}

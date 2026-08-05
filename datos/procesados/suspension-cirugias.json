@@ -1,0 +1,237 @@
+{
+  "fuente": {
+    "documento": "Informe Glosa 06, Ley 21.796 de Presupuestos 2026 - primer trimestre 2026",
+    "organismo": "Ministerio de Salud de Chile, Subsecretaria de Redes Asistenciales",
+    "sistemas": [
+      "SIGTE",
+      "SIGGES",
+      "REM A21 (DEIS)"
+    ],
+    "fechaCorte": "2026-03-31",
+    "url": "https://www.minsal.cl/wp-content/uploads/2026/07/Glosa-06-letra-a-b-c-i-j-k-comun-a-la-partida-1er-trimestre-1.pdf",
+    "licencia": "Documento publico de transparencia activa (Ley 20.285)",
+    "tabla": 32,
+    "descripcion": "Suspension de cirugias mayores electivas por Servicio de Salud y por causal",
+    "sha256Pdf": "eed1e288e8572bc87daefb4b366ebe915fe6b8b0563fc9abec1d746632bafefb"
+  },
+  "datos": {
+    "total": {
+      "programadas": 112325,
+      "suspendidas": 7644,
+      "porcentaje": 6.81
+    },
+    "servicios": [
+      {
+        "servicio": "Arica y Parinacota",
+        "programadas": 1718,
+        "suspendidas": 100,
+        "porcentaje": 5.82
+      },
+      {
+        "servicio": "Tarapacá",
+        "programadas": 1857,
+        "suspendidas": 70,
+        "porcentaje": 3.77
+      },
+      {
+        "servicio": "Antofagasta",
+        "programadas": 2982,
+        "suspendidas": 174,
+        "porcentaje": 5.84
+      },
+      {
+        "servicio": "Atacama",
+        "programadas": 1696,
+        "suspendidas": 95,
+        "porcentaje": 5.6
+      },
+      {
+        "servicio": "Coquimbo",
+        "programadas": 6616,
+        "suspendidas": 537,
+        "porcentaje": 8.12
+      },
+      {
+        "servicio": "Valparaíso - San Antonio",
+        "programadas": 2999,
+        "suspendidas": 268,
+        "porcentaje": 8.94
+      },
+      {
+        "servicio": "Viña del Mar - Quillota",
+        "programadas": 5628,
+        "suspendidas": 369,
+        "porcentaje": 6.56
+      },
+      {
+        "servicio": "Aconcagua",
+        "programadas": 2278,
+        "suspendidas": 95,
+        "porcentaje": 4.17
+      },
+      {
+        "servicio": "Metropolitano Norte",
+        "programadas": 4187,
+        "suspendidas": 418,
+        "porcentaje": 9.98
+      },
+      {
+        "servicio": "Metropolitano Occidente",
+        "programadas": 5949,
+        "suspendidas": 372,
+        "porcentaje": 6.25
+      },
+      {
+        "servicio": "Metropolitano Central",
+        "programadas": 3697,
+        "suspendidas": 254,
+        "porcentaje": 6.87
+      },
+      {
+        "servicio": "Metropolitano Oriente",
+        "programadas": 5660,
+        "suspendidas": 303,
+        "porcentaje": 5.35
+      },
+      {
+        "servicio": "Metropolitano Sur",
+        "programadas": 7102,
+        "suspendidas": 384,
+        "porcentaje": 5.41
+      },
+      {
+        "servicio": "Metropolitano Sur Oriente",
+        "programadas": 8508,
+        "suspendidas": 601,
+        "porcentaje": 7.06
+      },
+      {
+        "servicio": "O'Higgins",
+        "programadas": 5390,
+        "suspendidas": 432,
+        "porcentaje": 8.01
+      },
+      {
+        "servicio": "Maule",
+        "programadas": 11304,
+        "suspendidas": 629,
+        "porcentaje": 5.56
+      },
+      {
+        "servicio": "Ñuble",
+        "programadas": 2639,
+        "suspendidas": 168,
+        "porcentaje": 6.37
+      },
+      {
+        "servicio": "Concepción",
+        "programadas": 4595,
+        "suspendidas": 265,
+        "porcentaje": 5.77
+      },
+      {
+        "servicio": "Talcahuano",
+        "programadas": 2677,
+        "suspendidas": 201,
+        "porcentaje": 7.51
+      },
+      {
+        "servicio": "Biobío",
+        "programadas": 3077,
+        "suspendidas": 307,
+        "porcentaje": 9.98
+      },
+      {
+        "servicio": "Arauco",
+        "programadas": 936,
+        "suspendidas": 85,
+        "porcentaje": 9.08
+      },
+      {
+        "servicio": "Araucanía Norte",
+        "programadas": 2439,
+        "suspendidas": 121,
+        "porcentaje": 4.96
+      },
+      {
+        "servicio": "Araucanía Sur",
+        "programadas": 7874,
+        "suspendidas": 509,
+        "porcentaje": 6.46
+      },
+      {
+        "servicio": "Los Ríos",
+        "programadas": 2524,
+        "suspendidas": 201,
+        "porcentaje": 7.96
+      },
+      {
+        "servicio": "Osorno",
+        "programadas": 1835,
+        "suspendidas": 128,
+        "porcentaje": 6.98
+      },
+      {
+        "servicio": "Del Reloncaví",
+        "programadas": 2159,
+        "suspendidas": 284,
+        "porcentaje": 13.15
+      },
+      {
+        "servicio": "Chiloé",
+        "programadas": 1137,
+        "suspendidas": 87,
+        "porcentaje": 7.65
+      },
+      {
+        "servicio": "Aysén",
+        "programadas": 1206,
+        "suspendidas": 77,
+        "porcentaje": 6.38
+      },
+      {
+        "servicio": "Magallanes",
+        "programadas": 1656,
+        "suspendidas": 110,
+        "porcentaje": 6.64
+      }
+    ],
+    "causales": {
+      "total": 7628,
+      "detalle": [
+        {
+          "causa": "Administrativas",
+          "suspensiones": 1792
+        },
+        {
+          "causa": "Emergencias",
+          "suspensiones": 43
+        },
+        {
+          "causa": "Equipo Quirúrgico",
+          "suspensiones": 2884
+        },
+        {
+          "causa": "Gremiales",
+          "suspensiones": 97
+        },
+        {
+          "causa": "Infraestructura",
+          "suspensiones": 154
+        },
+        {
+          "causa": "Paciente",
+          "suspensiones": 1932
+        },
+        {
+          "causa": "Unidad de Apoyo Clínico",
+          "suspensiones": 55
+        },
+        {
+          "causa": "Unidad de Apoyo Logístico",
+          "suspensiones": 671
+        }
+      ]
+    }
+  }
+}

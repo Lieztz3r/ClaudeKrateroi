@@ -1,0 +1,20 @@
+{
+  "name": "claude-krateroi",
+  "version": "1.0.0",
+  "description": "CUPO-K: recuperacion de capacidad asistencial con agentes supervisados. Datos publicos reales del MINSAL (Glosa 06, primer trimestre 2026). Claude Impact Lab Chile 2026.",
+  "type": "module",
+  "private": true,
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "datos": "node scripts/extraer-glosa.mjs",
+    "datos:texto": "node scripts/extraer-glosa.mjs --texto",
+    "demo": "node --no-warnings src/demo.mjs",
+    "test": "node --no-warnings --test \"tests/*.test.mjs\"",
+    "panel": "node --no-warnings src/api/servidor.mjs"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^0.115.0"
+  }
+}

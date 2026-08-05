@@ -1,0 +1,25 @@
+{
+  "documento": "Informe Glosa 06, Ley 21.796 de Presupuestos 2026 - primer trimestre 2026",
+  "organismo": "Ministerio de Salud de Chile, Subsecretaria de Redes Asistenciales",
+  "sistemas": [
+    "SIGTE",
+    "SIGGES",
+    "REM A21 (DEIS)"
+  ],
+  "fechaCorte": "2026-03-31",
+  "url": "https://www.minsal.cl/wp-content/uploads/2026/07/Glosa-06-letra-a-b-c-i-j-k-comun-a-la-partida-1er-trimestre-1.pdf",
+  "licencia": "Documento publico de transparencia activa (Ley 20.285)",
+  "sha256Pdf": "eed1e288e8572bc87daefb4b366ebe915fe6b8b0563fc9abec1d746632bafefb",
+  "extraidoPor": "scripts/extraer-glosa.mjs",
+  "archivos": [
+    "espera-cne-servicio.json",
+    "especialidades-cne-medica.json",
+    "especialidades-cne-odontologica.json",
+    "antiguedad-espera-cne.json",
+    "espera-iq-servicio.json",
+    "especialidades-iq.json",
+    "egresos-causal.json",
+    "establecimientos-antofagasta.json",
+    "suspension-cirugias.json"
+  ]
+}

@@ -1,0 +1,290 @@
+{
+  "fuente": {
+    "documento": "Informe Glosa 06, Ley 21.796 de Presupuestos 2026 - primer trimestre 2026",
+    "organismo": "Ministerio de Salud de Chile, Subsecretaria de Redes Asistenciales",
+    "sistemas": [
+      "SIGTE",
+      "SIGGES",
+      "REM A21 (DEIS)"
+    ],
+    "fechaCorte": "2026-03-31",
+    "url": "https://www.minsal.cl/wp-content/uploads/2026/07/Glosa-06-letra-a-b-c-i-j-k-comun-a-la-partida-1er-trimestre-1.pdf",
+    "licencia": "Documento publico de transparencia activa (Ley 20.285)",
+    "tabla": 15,
+    "descripcion": "Registros en espera de CNE medica por especialidad",
+    "sha256Pdf": "eed1e288e8572bc87daefb4b366ebe915fe6b8b0563fc9abec1d746632bafefb"
+  },
+  "datos": {
+    "total": 1981653,
+    "especialidades": [
+      {
+        "especialidad": "Oftalmología",
+        "registros": 367278
+      },
+      {
+        "especialidad": "Otorrinolaringología",
+        "registros": 273089
+      },
+      {
+        "especialidad": "Ginecología",
+        "registros": 154937
+      },
+      {
+        "especialidad": "Traumatología y ortopedia",
+        "registros": 123560
+      },
+      {
+        "especialidad": "Cirugía general",
+        "registros": 106151
+      },
+      {
+        "especialidad": "Urología",
+        "registros": 102921
+      },
+      {
+        "especialidad": "Cardiología",
+        "registros": 70765
+      },
+      {
+        "especialidad": "Dermatología",
+        "registros": 69189
+      },
+      {
+        "especialidad": "Neurología adulta",
+        "registros": 66073
+      },
+      {
+        "especialidad": "Gastroenterología adulta",
+        "registros": 62028
+      },
+      {
+        "especialidad": "Medicina interna",
+        "registros": 59199
+      },
+      {
+        "especialidad": "Neurología pediátrica",
+        "registros": 53291
+      },
+      {
+        "especialidad": "Neurocirugía",
+        "registros": 51493
+      },
+      {
+        "especialidad": "Cirugía vascular periférica",
+        "registros": 50338
+      },
+      {
+        "especialidad": "Cirugía digestiva",
+        "registros": 28052
+      },
+      {
+        "especialidad": "Endocrinología adulta",
+        "registros": 26661
+      },
+      {
+        "especialidad": "Medicina física y rehabilitación (fisiatría adulta)",
+        "registros": 23917
+      },
+      {
+        "especialidad": "Psiquiatría adulta",
+        "registros": 23134
+      },
+      {
+        "especialidad": "Enfermedades respiratorias del adulto (broncopulmonar)",
+        "registros": 20536
+      },
+      {
+        "especialidad": "Obstetricia y ginecología",
+        "registros": 20444
+      },
+      {
+        "especialidad": "Coloproctología",
+        "registros": 20303
+      },
+      {
+        "especialidad": "Obstetricia",
+        "registros": 18690
+      },
+      {
+        "especialidad": "Pediatría",
+        "registros": 16429
+      },
+      {
+        "especialidad": "Anestesiología",
+        "registros": 16279
+      },
+      {
+        "especialidad": "Reumatología",
+        "registros": 15333
+      },
+      {
+        "especialidad": "Traumatología y ortopedia pediátrica",
+        "registros": 14836
+      },
+      {
+        "especialidad": "Cirugía pediátrica",
+        "registros": 14139
+      },
+      {
+        "especialidad": "Psiquiatría pediátrica y de la adolescencia",
+        "registros": 12585
+      },
+      {
+        "especialidad": "Nefrología adulta",
+        "registros": 12383
+      },
+      {
+        "especialidad": "Hematología",
+        "registros": 11179
+      },
+      {
+        "especialidad": "Endocrinología pediátrica",
+        "registros": 6348
+      },
+      {
+        "especialidad": "Cirugía plástica y reparadora",
+        "registros": 6015
+      },
+      {
+        "especialidad": "Cirugía de cabeza, cuello y maxilofacial",
+        "registros": 6004
+      },
+      {
+        "especialidad": "Cardiología pediátrica",
+        "registros": 5364
+      },
+      {
+        "especialidad": "Gastroenterología pediátrica",
+        "registros": 5313
+      },
+      {
+        "especialidad": "Genética clínica",
+        "registros": 4558
+      },
+      {
+        "especialidad": "Nutriólogo",
+        "registros": 4088
+      },
+      {
+        "especialidad": "Infectología",
+        "registros": 3604
+      },
+      {
+        "especialidad": "Geriatría",
+        "registros": 3520
+      },
+      {
+        "especialidad": "Inmunología",
+        "registros": 3426
+      },
+      {
+        "especialidad": "Urología pediátrica",
+        "registros": 2569
+      },
+      {
+        "especialidad": "Ginecología pediátrica y de la adolescencia",
+        "registros": 2565
+      },
+      {
+        "especialidad": "Enfermedades respiratorias pediátricas (broncopulmonar pediátrico)",
+        "registros": 2544
+      },
+      {
+        "especialidad": "Diabetología",
+        "registros": 2346
+      },
+      {
+        "especialidad": "Nutriólogo pediátrico",
+        "registros": 2000
+      },
+      {
+        "especialidad": "Nefrología pediátrica",
+        "registros": 1946
+      },
+      {
+        "especialidad": "Oncología médica",
+        "registros": 1791
+      },
+      {
+        "especialidad": "Cirugía de mama",
+        "registros": 1701
+      },
+      {
+        "especialidad": "Medicina física y rehabilitación pediátrica (fisiatría pediátrica)",
+        "registros": 1599
+      },
+      {
+        "especialidad": "Cirugía de tórax",
+        "registros": 1496
+      },
+      {
+        "especialidad": "Ginecología oncológica",
+        "registros": 1148
+      },
+      {
+        "especialidad": "Infectología pediátrica",
+        "registros": 938
+      },
+      {
+        "especialidad": "Medicina familiar",
+        "registros": 824
+      },
+      {
+        "especialidad": "Neonatología",
+        "registros": 752
+      },
+      {
+        "especialidad": "Cirugía cardiovascular",
+        "registros": 735
+      },
+      {
+        "especialidad": "Hemato-oncología pediátrica",
+        "registros": 672
+      },
+      {
+        "especialidad": "Reumatología pediátrica",
+        "registros": 593
+      },
+      {
+        "especialidad": "Cirugía plástica y reparadora pediátrica",
+        "registros": 477
+      },
+      {
+        "especialidad": "Medicina reproductiva e infertilidad",
+        "registros": 463
+      },
+      {
+        "especialidad": "Radioterapia oncológica",
+        "registros": 370
+      },
+      {
+        "especialidad": "Medicina del adolescente",
+        "registros": 165
+      },
+      {
+        "especialidad": "Medicina paliativa y de manejo del dolor",
+        "registros": 158
+      },
+      {
+        "especialidad": "Medicina familiar del niño",
+        "registros": 120
+      },
+      {
+        "especialidad": "Medicina materno infantil",
+        "registros": 93
+      },
+      {
+        "especialidad": "Medicina nuclear",
+        "registros": 57
+      },
+      {
+        "especialidad": "Enfermedades de transmisión sexual",
+        "registros": 51
+      },
+      {
+        "especialidad": "Neurorradiología",
+        "registros": 28
+      }
+    ]
+  }
+}

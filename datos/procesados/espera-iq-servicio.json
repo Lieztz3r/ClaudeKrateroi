@@ -1,0 +1,259 @@
+{
+  "fuente": {
+    "documento": "Informe Glosa 06, Ley 21.796 de Presupuestos 2026 - primer trimestre 2026",
+    "organismo": "Ministerio de Salud de Chile, Subsecretaria de Redes Asistenciales",
+    "sistemas": [
+      "SIGTE",
+      "SIGGES",
+      "REM A21 (DEIS)"
+    ],
+    "fechaCorte": "2026-03-31",
+    "url": "https://www.minsal.cl/wp-content/uploads/2026/07/Glosa-06-letra-a-b-c-i-j-k-comun-a-la-partida-1er-trimestre-1.pdf",
+    "licencia": "Documento publico de transparencia activa (Ley 20.285)",
+    "tabla": 18,
+    "descripcion": "Lista de espera de intervencion quirurgica por Servicio de Salud",
+    "sha256Pdf": "eed1e288e8572bc87daefb4b366ebe915fe6b8b0563fc9abec1d746632bafefb"
+  },
+  "datos": {
+    "total": {
+      "registros": 458109,
+      "personas": 398496,
+      "promedioDias": 383,
+      "medianaDias": 259
+    },
+    "servicios": [
+      {
+        "servicio": "Arica y Parinacota",
+        "registros": 5268,
+        "personas": 4817,
+        "razonRegistrosPersona": 1.09,
+        "promedioDias": 314,
+        "medianaDias": 230
+      },
+      {
+        "servicio": "Tarapacá",
+        "registros": 6921,
+        "personas": 5648,
+        "razonRegistrosPersona": 1.23,
+        "promedioDias": 402,
+        "medianaDias": 264
+      },
+      {
+        "servicio": "Antofagasta",
+        "registros": 6355,
+        "personas": 6087,
+        "razonRegistrosPersona": 1.04,
+        "promedioDias": 331,
+        "medianaDias": 201
+      },
+      {
+        "servicio": "Atacama",
+        "registros": 6588,
+        "personas": 5895,
+        "razonRegistrosPersona": 1.12,
+        "promedioDias": 303,
+        "medianaDias": 238
+      },
+      {
+        "servicio": "Coquimbo",
+        "registros": 25186,
+        "personas": 22106,
+        "razonRegistrosPersona": 1.14,
+        "promedioDias": 428,
+        "medianaDias": 313
+      },
+      {
+        "servicio": "Valparaíso - San Antonio",
+        "registros": 16158,
+        "personas": 13868,
+        "razonRegistrosPersona": 1.17,
+        "promedioDias": 350,
+        "medianaDias": 244
+      },
+      {
+        "servicio": "Viña del Mar - Quillota",
+        "registros": 21846,
+        "personas": 18486,
+        "razonRegistrosPersona": 1.18,
+        "promedioDias": 421,
+        "medianaDias": 238
+      },
+      {
+        "servicio": "Aconcagua",
+        "registros": 9632,
+        "personas": 8449,
+        "razonRegistrosPersona": 1.14,
+        "promedioDias": 390,
+        "medianaDias": 319
+      },
+      {
+        "servicio": "M. Norte",
+        "registros": 19746,
+        "personas": 17707,
+        "razonRegistrosPersona": 1.12,
+        "promedioDias": 373,
+        "medianaDias": 251
+      },
+      {
+        "servicio": "M. Occidente",
+        "registros": 18462,
+        "personas": 16654,
+        "razonRegistrosPersona": 1.11,
+        "promedioDias": 362,
+        "medianaDias": 246
+      },
+      {
+        "servicio": "M. Central",
+        "registros": 14083,
+        "personas": 12477,
+        "razonRegistrosPersona": 1.13,
+        "promedioDias": 437,
+        "medianaDias": 272
+      },
+      {
+        "servicio": "M. Oriente",
+        "registros": 17750,
+        "personas": 16331,
+        "razonRegistrosPersona": 1.09,
+        "promedioDias": 389,
+        "medianaDias": 273
+      },
+      {
+        "servicio": "M. Sur",
+        "registros": 21422,
+        "personas": 18913,
+        "razonRegistrosPersona": 1.13,
+        "promedioDias": 372,
+        "medianaDias": 259
+      },
+      {
+        "servicio": "M. Sur Oriente",
+        "registros": 25434,
+        "personas": 23466,
+        "razonRegistrosPersona": 1.08,
+        "promedioDias": 419,
+        "medianaDias": 306
+      },
+      {
+        "servicio": "O'Higgins",
+        "registros": 32923,
+        "personas": 27308,
+        "razonRegistrosPersona": 1.21,
+        "promedioDias": 522,
+        "medianaDias": 319
+      },
+      {
+        "servicio": "Del Maule",
+        "registros": 33938,
+        "personas": 29629,
+        "razonRegistrosPersona": 1.15,
+        "promedioDias": 293,
+        "medianaDias": 210
+      },
+      {
+        "servicio": "Ñuble",
+        "registros": 22138,
+        "personas": 17838,
+        "razonRegistrosPersona": 1.24,
+        "promedioDias": 335,
+        "medianaDias": 253
+      },
+      {
+        "servicio": "Concepción",
+        "registros": 22438,
+        "personas": 18793,
+        "razonRegistrosPersona": 1.19,
+        "promedioDias": 325,
+        "medianaDias": 217
+      },
+      {
+        "servicio": "Arauco",
+        "registros": 4241,
+        "personas": 3670,
+        "razonRegistrosPersona": 1.16,
+        "promedioDias": 288,
+        "medianaDias": 241
+      },
+      {
+        "servicio": "Talcahuano",
+        "registros": 8474,
+        "personas": 8088,
+        "razonRegistrosPersona": 1.05,
+        "promedioDias": 216,
+        "medianaDias": 178
+      },
+      {
+        "servicio": "Biobío",
+        "registros": 25791,
+        "personas": 21929,
+        "razonRegistrosPersona": 1.18,
+        "promedioDias": 438,
+        "medianaDias": 329
+      },
+      {
+        "servicio": "Araucanía Norte",
+        "registros": 6085,
+        "personas": 4901,
+        "razonRegistrosPersona": 1.24,
+        "promedioDias": 197,
+        "medianaDias": 122
+      },
+      {
+        "servicio": "Araucanía Sur",
+        "registros": 30492,
+        "personas": 27218,
+        "razonRegistrosPersona": 1.12,
+        "promedioDias": 409,
+        "medianaDias": 279
+      },
+      {
+        "servicio": "Los Ríos",
+        "registros": 14982,
+        "personas": 12836,
+        "razonRegistrosPersona": 1.17,
+        "promedioDias": 345,
+        "medianaDias": 238
+      },
+      {
+        "servicio": "Osorno",
+        "registros": 10582,
+        "personas": 8659,
+        "razonRegistrosPersona": 1.22,
+        "promedioDias": 357,
+        "medianaDias": 250
+      },
+      {
+        "servicio": "Del Reloncaví",
+        "registros": 17608,
+        "personas": 15599,
+        "razonRegistrosPersona": 1.13,
+        "promedioDias": 471,
+        "medianaDias": 337
+      },
+      {
+        "servicio": "Chiloé",
+        "registros": 6025,
+        "personas": 5353,
+        "razonRegistrosPersona": 1.13,
+        "promedioDias": 441,
+        "medianaDias": 227
+      },
+      {
+        "servicio": "Aysén",
+        "registros": 3460,
+        "personas": 3289,
+        "razonRegistrosPersona": 1.05,
+        "promedioDias": 223,
+        "medianaDias": 161
+      },
+      {
+        "servicio": "Magallanes",
+        "registros": 4081,
+        "personas": 3229,
+        "razonRegistrosPersona": 1.26,
+        "promedioDias": 268,
+        "medianaDias": 187
+      }
+    ]
+  }
+}

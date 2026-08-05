@@ -1,0 +1,439 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CUPO-K · Panel de operación</title>
+<style>
+  :root{
+    --fondo:#0d1117; --panel:#161b22; --panel2:#1c2330; --borde:#2c3441;
+    --texto:#e6edf3; --tenue:#8b949e; --acento:#4493f8;
+    --ok:#3fb950; --aviso:#d29922; --error:#f85149; --gate:#a371f7;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--fondo);color:var(--texto);
+       font:14px/1.55 ui-sans-serif,system-ui,"Segoe UI",Roboto,sans-serif}
+  header{padding:18px 24px;border-bottom:1px solid var(--borde);background:var(--panel);
+         display:flex;flex-wrap:wrap;gap:16px;align-items:baseline;justify-content:space-between}
+  h1{font-size:17px;margin:0;letter-spacing:.2px}
+  h1 span{color:var(--tenue);font-weight:400}
+  .meta{font-size:12px;color:var(--tenue)}
+  .chip{display:inline-block;padding:2px 9px;border-radius:999px;font-size:11px;
+        font-weight:600;letter-spacing:.4px;border:1px solid var(--borde);background:var(--panel2)}
+  .chip.mock{color:var(--aviso);border-color:#5a4708}
+  .chip.claude{color:var(--ok);border-color:#1d572a}
+
+  main{display:grid;grid-template-columns:minmax(300px,1fr) minmax(380px,1.25fr) minmax(300px,1fr);
+       gap:16px;padding:16px 24px 40px}
+  @media(max-width:1200px){main{grid-template-columns:1fr}}
+  section{background:var(--panel);border:1px solid var(--borde);border-radius:10px;overflow:hidden}
+  section>h2{margin:0;padding:11px 14px;font-size:12px;letter-spacing:.7px;text-transform:uppercase;
+             color:var(--tenue);border-bottom:1px solid var(--borde);background:var(--panel2)}
+  .cuerpo{padding:14px}
+
+  .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;
+        padding:14px 24px 0}
+  .kpi{background:var(--panel);border:1px solid var(--borde);border-radius:10px;padding:12px 14px}
+  .kpi b{display:block;font-size:22px;font-variant-numeric:tabular-nums;letter-spacing:-.5px}
+  .kpi small{color:var(--tenue);font-size:11px;display:block;margin-top:3px}
+
+  table{width:100%;border-collapse:collapse;font-size:12.5px}
+  th,td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--borde)}
+  th{color:var(--tenue);font-weight:600;font-size:11px;text-transform:uppercase;letter-spacing:.4px}
+  td.num{text-align:right;font-variant-numeric:tabular-nums}
+  .scroll{max-height:340px;overflow:auto}
+
+  button{font:inherit;font-size:12.5px;font-weight:600;padding:7px 13px;border-radius:7px;
+         border:1px solid var(--borde);background:var(--panel2);color:var(--texto);cursor:pointer}
+  button:hover:not(:disabled){border-color:var(--acento)}
+  button:disabled{opacity:.4;cursor:not-allowed}
+  button.primario{background:#1f6feb;border-color:#1f6feb;color:#fff}
+  button.peligro{background:transparent;border-color:#6e2c2c;color:var(--error)}
+  button.mini{padding:3px 9px;font-size:11px}
+  .fila-botones{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}
+
+  .estado{font-size:11px;font-weight:600;padding:1px 7px;border-radius:5px;background:var(--panel2);
+          border:1px solid var(--borde)}
+  .e-LIBERADO{color:var(--tenue)} .e-EN_BOLSA{color:var(--acento);border-color:#1b3a5c}
+  .e-BLOQUEADO{color:var(--gate);border-color:#432a6b} .e-CONFIRMADO{color:var(--ok);border-color:#1d572a}
+
+  .gate{border:1px solid var(--gate);border-radius:10px;background:#1a1425}
+  .gate h3{margin:0;padding:11px 14px;font-size:12px;letter-spacing:.6px;text-transform:uppercase;
+           color:var(--gate);border-bottom:1px solid #432a6b}
+  dl{margin:0;display:grid;grid-template-columns:auto 1fr;gap:5px 14px;font-size:13px}
+  dt{color:var(--tenue)} dd{margin:0;font-variant-numeric:tabular-nums}
+  ul.motivos{margin:10px 0 0;padding-left:18px;font-size:12.5px;color:var(--tenue)}
+  ul.motivos li{margin:2px 0}
+  .huella{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:10.5px;color:var(--tenue);
+          word-break:break-all;margin-top:10px}
+  .nota{font-size:12px;color:var(--tenue);border-left:2px solid var(--borde);padding-left:10px;margin:12px 0}
+
+  textarea{width:100%;background:var(--fondo);color:var(--texto);border:1px solid var(--borde);
+           border-radius:7px;padding:9px;font:inherit;font-size:13px;resize:vertical;min-height:64px}
+  .sugerencias{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 10px}
+
+  .lectura{background:var(--panel2);border:1px solid var(--borde);border-radius:8px;padding:11px;margin-top:12px}
+  .lectura code{color:var(--acento);font-size:12px}
+
+  .log{list-style:none;margin:0;padding:0;font-size:12.5px}
+  .log li{padding:6px 0;border-bottom:1px solid var(--borde);display:flex;gap:8px}
+  .log time{color:var(--tenue);font-variant-numeric:tabular-nums;flex:none}
+  .t-ok{color:var(--ok)} .t-aviso{color:var(--aviso)} .t-error{color:var(--error)}
+  .t-gate{color:var(--gate)} .t-info{color:var(--texto)}
+
+  footer{padding:18px 24px;color:var(--tenue);font-size:11.5px;border-top:1px solid var(--borde)}
+  a{color:var(--acento)}
+</style>
+</head>
+<body>
+
+<header>
+  <div>
+    <h1>CUPO-K <span>· recuperación de capacidad asistencial con agentes supervisados</span></h1>
+    <div class="meta" id="meta">cargando…</div>
+  </div>
+  <div><span class="chip" id="chipModo">—</span></div>
+</header>
+
+<div class="kpis" id="kpis"></div>
+
+<main>
+  <!-- Columna 1: bolsa de cupos -->
+  <section>
+    <h2>Cupos liberados</h2>
+    <div class="cuerpo">
+      <div class="fila-botones">
+        <button class="primario" id="btnLote">Procesar lote</button>
+        <button id="btnEquidad">Auditar equidad</button>
+        <button class="peligro" id="btnReiniciar">Reiniciar</button>
+      </div>
+      <div class="scroll">
+        <table>
+          <thead><tr><th>Cupo</th><th>Especialidad</th><th class="num">Aviso</th><th>Estado</th><th></th></tr></thead>
+          <tbody id="tablaCupos"></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- Columna 2: compuerta humana + paciente -->
+  <section>
+    <h2>Decisión</h2>
+    <div class="cuerpo" id="panelDecision"></div>
+  </section>
+
+  <!-- Columna 3: bitácora y auditoría -->
+  <section>
+    <h2>Bitácora de la ronda</h2>
+    <div class="cuerpo">
+      <ul class="log" id="bitacora"></ul>
+    </div>
+  </section>
+</main>
+
+<main style="grid-template-columns:1fr 1fr">
+  <section>
+    <h2>Auditoría de equidad territorial</h2>
+    <div class="cuerpo" id="panelEquidad">
+      <p class="nota">Cruza el reparto contra un indicador que el motor nunca vio: la mediana
+      oficial de espera de cada establecimiento emisor (Glosa 06, Tabla 28).</p>
+    </div>
+  </section>
+  <section>
+    <h2>Auditoría técnica (append-only)</h2>
+    <div class="cuerpo scroll">
+      <table><thead><tr><th>#</th><th>Actor</th><th>Evento</th></tr></thead>
+      <tbody id="tablaAuditoria"></tbody></table>
+    </div>
+  </section>
+</main>
+
+<main style="grid-template-columns:1fr 1fr">
+  <section>
+    <h2>Impacto económico, temporal y social</h2>
+    <div class="cuerpo" id="panelImpacto"></div>
+  </section>
+  <section>
+    <h2>Modo debug</h2>
+    <div class="cuerpo" id="panelDebug"></div>
+  </section>
+</main>
+
+<footer id="pie"></footer>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const n = (v) => Number(v ?? 0).toLocaleString('es-CL');
+const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+
+async function api(ruta, cuerpo) {
+  const res = await fetch(ruta, cuerpo
+    ? { method:'POST', headers:{'content-type':'application/json'}, body: JSON.stringify(cuerpo) }
+    : { method: ruta.includes('procesar-todo') || ruta.includes('equidad') ? 'POST' : 'GET' });
+  return res.json();
+}
+
+let ultimoEstado = null;
+
+function pintar(e) {
+  ultimoEstado = e;
+
+  $('chipModo').textContent = e.modo === 'MOCK' ? 'MODO MOCK · sin red' : 'CLAUDE · ' + e.modelo;
+  $('chipModo').className = 'chip ' + (e.modo === 'MOCK' ? 'mock' : 'claude');
+  $('meta').textContent =
+    `Servicio de Salud ${e.servicio} · ${e.fuente.fuente} · corte ${e.fuente.fechaCorte}`;
+
+  const i = e.indicadores, m = e.metricas;
+  $('kpis').innerHTML = [
+    [n(i.demanda.personasCne), 'personas esperando especialidad (país)'],
+    [i.demanda.medianaCneDias + ' días', 'mediana nacional de espera'],
+    [n(i.ofertaPerdida.suspendidas), `cirugías electivas suspendidas (${i.ofertaPerdida.porcentaje}%)`],
+    [i.egresos.porcentajeSinAtencion + '%', 'de los egresos salen SIN atención'],
+    [n(m.cuposConfirmados) + ' / ' + n(m.cuposRecuperables), 'cupos recuperados en esta ronda'],
+    [n(m.aprobacionesConcedidas), 'autorizaciones humanas registradas'],
+  ].map(([v, t]) => `<div class="kpi"><b>${esc(v)}</b><small>${esc(t)}</small></div>`).join('');
+
+  $('tablaCupos').innerHTML = e.cupos.slice(0, 60).map((c) => `
+    <tr>
+      <td>${esc(c.id)}</td>
+      <td>${esc(c.especialidad)}</td>
+      <td class="num">${c.horas_aviso} h</td>
+      <td><span class="estado e-${esc(c.estado)}">${esc(c.estado)}</span></td>
+      <td>${c.estado === 'LIBERADO'
+        ? `<button class="mini" data-cupo="${esc(c.id)}">Procesar</button>` : ''}</td>
+    </tr>`).join('');
+
+  for (const b of document.querySelectorAll('[data-cupo]')) {
+    b.onclick = async () => { b.disabled = true; pintar((await api('/api/procesar', { cupoId: b.dataset.cupo })).estado); };
+  }
+
+  $('bitacora').innerHTML = e.bitacora.map((l) => `
+    <li><time>${new Date(l.ts).toLocaleTimeString('es-CL')}</time>
+    <span class="t-${esc(l.tono)}">${esc(l.texto)}</span></li>`).join('')
+    || '<li class="t-info">Sin actividad todavía.</li>';
+
+  $('tablaAuditoria').innerHTML = e.auditoria.map((a) => `
+    <tr><td class="num">${a.seq}</td><td>${esc(a.actor)}</td><td>${esc(a.tipo)}</td></tr>`).join('');
+
+  $('pie').innerHTML =
+    `Datos de personas: 100% sintéticos. Distribuciones, volúmenes y medianas: oficiales. ` +
+    `PDF sha256 <code>${esc(e.fuente.sha256Pdf.slice(0, 24))}…</code> · ` +
+    `<a href="${esc(e.fuente.url)}" target="_blank" rel="noopener">fuente</a>. ` +
+    `Prototipo de laboratorio: sin autenticación ni TLS, no apto para producción.`;
+
+  pintarDecision(e);
+  pintarImpacto(e);
+  pintarDebug(e);
+}
+
+const pesos = (v) => '$' + (v / 1e6).toLocaleString('es-CL', { maximumFractionDigits: 1 }) + ' M';
+
+function pintarImpacto(e) {
+  const i = e.impacto, a = e.anclajes, c = e.confirmacionAnticipada;
+  $('panelImpacto').innerHTML = `
+    <p class="nota"><b>No es ahorro en caja.</b> Es capacidad clínica ya financiada —hora de
+    especialista, box, pabellón— que de otro modo queda ociosa. Decir "ahorra X millones" sería
+    falso; lo correcto es "recupera X millones en prestaciones valorizadas que hoy se pierden".</p>
+
+    <dl>
+      <dt>Cupos recuperados en esta ronda</dt><dd>${n(i.economico.cuposRecuperados)}</dd>
+      <dt>Valorizado (arancel MAI)</dt><dd>${esc(pesos(i.economico.valorMai))}</dd>
+      <dt>Valorizado (arancel MLE)</dt><dd>${esc(pesos(i.economico.valorMle))}</dd>
+      <dt>Días-paciente evitados</dt><dd>${n(i.temporal.diasPacienteEvitados)}
+        <span class="meta">(${i.temporal.diasAdelantadosPorPaciente} d/paciente, proyección)</span></dd>
+      <dt>Barreras de acceso detectadas</dt><dd>${n(i.social.barrerasDetectadas)}</dd>
+      <dt>Pacientes que perdieron su lugar</dt><dd class="t-ok">${i.social.pacientesQuePerdieronSuLugar}</dd>
+    </dl>
+
+    <p class="nota" style="margin-top:14px"><b>Escenarios nacionales</b> — no son resultados de este
+    sistema. Es el valor de las prestaciones que volverían a usarse si se recuperara ese porcentaje
+    de la capacidad hoy perdida por inasistencia.</p>
+    <table><thead><tr><th>Recuperado</th><th class="num">Consultas</th>
+      <th class="num">Valor MAI</th><th class="num">Valor MLE</th></tr></thead>
+      <tbody>${e.escenarios.map((s) => `<tr>
+        <td>${Math.round(s.porcentaje * 100)}%</td>
+        <td class="num">${n(s.consultasRecuperadas)}</td>
+        <td class="num">${esc(pesos(s.valorMai))}</td>
+        <td class="num">${esc(pesos(s.valorMle))}</td></tr>`).join('')}</tbody></table>
+
+    <p class="nota" style="margin-top:14px"><b>La brecha.</b> ${esc(i.brecha.texto)}
+    ${c.activa ? `<br><b class="t-ok">Confirmación anticipada activa:</b> ${esc(c.explicacion)}`
+               : '<br><span class="t-aviso">Confirmación anticipada desactivada</span> — actívala en modo debug.'}</p>
+
+    <p class="meta" style="margin-top:12px">Anclajes externos (no salen de la Glosa 06):<br>
+    · ${esc(a.inasistencia.fuente)} — ${n(a.inasistencia.inasistencias)} inasistencias,
+    tasa ${(a.inasistencia.tasa * 100).toFixed(1)}%<br>
+    · ${esc(a.colaAutomatica.fuente)} — aceptación ${(a.colaAutomatica.tasaAceptacion * 100).toFixed(1)}%,
+    adelanto ${a.colaAutomatica.diasAdelantadosPromedio} días</p>`;
+}
+
+function pintarDebug(e) {
+  $('panelDebug').innerHTML = `
+    <p class="nota">Se puede mover lo que cambia el <b>escenario</b>. No se puede mover lo que
+    sostiene el <b>servicio</b>: la compuerta humana, la huella de evidencia, la auditoría
+    append-only, las allowlists por agente y la salvaguarda de equidad no están expuestas aquí
+    ni en ninguna ruta, y hay una prueba que lo verifica.</p>
+    <div id="controles">${e.parametros.map((p) => `
+      <div style="margin:9px 0">
+        <label style="display:block;font-size:12.5px;margin-bottom:3px">${esc(p.etiqueta)}
+          ${p.tipo !== 'booleano' ? `<span class="meta">(${p.min}–${p.max})</span>` : ''}</label>
+        ${p.tipo === 'booleano'
+          ? `<button class="mini" data-tog="${esc(p.clave)}" data-val="${p.valor}">${p.valor ? 'ACTIVA' : 'inactiva'}</button>`
+          : `<input type="number" data-par="${esc(p.clave)}" value="${p.valor}"
+               min="${p.min}" max="${p.max}" step="${p.tipo === 'entero' ? 1 : 0.1}"
+               style="width:110px;background:var(--fondo);color:var(--texto);border:1px solid var(--borde);border-radius:6px;padding:5px 8px;font:inherit">`}
+        <div class="meta">${esc(p.ayuda)}</div>
+      </div>`).join('')}</div>
+    <div class="fila-botones" style="margin-top:12px">
+      <button class="primario" id="btnAplicar">Aplicar parámetros</button>
+      <button id="btnRestablecer">Restablecer</button>
+    </div>
+    <hr style="border:0;border-top:1px solid var(--borde);margin:14px 0">
+    <label style="display:block;font-size:12.5px;margin-bottom:4px">Agregar pacientes en caliente</label>
+    <div class="fila-botones" style="margin:0">
+      <input type="number" id="cuantos" value="200" min="1" max="2000"
+        style="width:110px;background:var(--fondo);color:var(--texto);border:1px solid var(--borde);border-radius:6px;padding:5px 8px;font:inherit">
+      <button id="btnPacientes">Agregar a la cohorte</button>
+    </div>
+    <div class="meta" style="margin-top:6px">Amplía la bolsa de demanda sin reiniciar: los cupos
+    confirmados, las aprobaciones y la auditoría se conservan intactos.</div>`;
+
+  for (const b of document.querySelectorAll('[data-tog]')) {
+    b.onclick = async () => pintar((await api('/api/debug', { [b.dataset.tog]: b.dataset.val !== 'true' })).estado);
+  }
+  $('btnAplicar').onclick = async () => {
+    const cambios = {};
+    for (const i of document.querySelectorAll('[data-par]')) cambios[i.dataset.par] = i.value;
+    pintar((await api('/api/debug', cambios)).estado);
+  };
+  $('btnRestablecer').onclick = async () => pintar((await api('/api/debug/restablecer', {})).estado);
+  $('btnPacientes').onclick = async () =>
+    pintar((await api('/api/debug/pacientes', { cuantos: $('cuantos').value })).estado);
+}
+
+const SUGERENCIAS = [
+  'Sí podría ir, pero mi hija es la que me lleva y no sé si mañana trabaja.',
+  'Puedo después de las once, porque antes tengo diálisis.',
+  'No tengo cómo llegar tan temprano, vivo en Calama.',
+  'Ya me operaron en otro lado el mes pasado.',
+  'Sí, puedo ir sin problema.',
+];
+
+function pintarDecision(e) {
+  const d = $('panelDecision');
+
+  if (e.pendiente) {
+    const p = e.pendiente;
+    d.innerHTML = `
+      <div class="gate">
+        <h3>Autorización humana requerida · alcance OFERTA</h3>
+        <div class="cuerpo">
+          <dl>
+            <dt>Cupo</dt><dd>${esc(p.cupoId)} · ${esc(p.especialidad)}</dd>
+            <dt>Establecimiento</dt><dd>${esc(p.establecimientoCupo)}</dd>
+            <dt>Candidato</dt><dd>${esc(p.pacienteId)} · lugar ${p.rango} del orden determinista</dd>
+            <dt>Prioridad</dt><dd>${esc(p.prioridad)} <span class="meta">(la fija el prestador)</span></dd>
+            <dt>Espera</dt><dd>${n(p.diasEspera)} días</dd>
+            <dt>Emisor</dt><dd>${esc(p.establecimientoOrigen)}</dd>
+            <dt>Pasaporte</dt><dd>${esc(p.pasaporte.estado)}</dd>
+          </dl>
+          <ul class="motivos">${p.motivos.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>
+          ${p.pendientes.length ? `<ul class="motivos">${p.pendientes.map((x) =>
+            `<li class="t-aviso">Pendiente: ${esc(x)}</li>`).join('')}</ul>` : ''}
+          <div class="huella">${esc(p.versionReglas)} · ${esc(p.huella)}</div>
+          <p class="nota">Nada se ha bloqueado ni ofertado todavía. El agente solo propuso.
+          Al autorizar, el backend ejecuta bloqueo y oferta en una transacción, contra este
+          mismo candidato y esta misma huella de evidencia.</p>
+          <div class="fila-botones" style="margin:0">
+            <button class="primario" id="btnAprobar">Autorizar oferta</button>
+            <button class="peligro" id="btnRechazar">Rechazar propuesta</button>
+          </div>
+        </div>
+      </div>`;
+    $('btnAprobar').onclick = async () => pintar((await api('/api/aprobacion', { decision:'APROBAR' })).estado);
+    $('btnRechazar').onclick = async () => pintar((await api('/api/aprobacion', { decision:'RECHAZAR' })).estado);
+    return;
+  }
+
+  if (e.ofertaAbierta) {
+    const o = e.ofertaAbierta;
+    d.innerHTML = `
+      <p class="nota">Oferta <b>${esc(o.ofertaId)}</b> enviada a ${esc(o.pacienteId)} por el cupo
+      ${esc(o.cupoId)}. El paciente responde con sus palabras, no con botones: ahí es donde un
+      sistema que solo entiende "aceptar/rechazar" pierde el cupo.</p>
+      <textarea id="txtRespuesta" placeholder="Escribe la respuesta del paciente…"></textarea>
+      <div class="sugerencias" id="sug"></div>
+      <button class="primario" id="btnResponder">Interpretar respuesta</button>`;
+    $('sug').innerHTML = SUGERENCIAS.map((s, k) =>
+      `<button class="mini" data-sug="${k}">${esc(s.slice(0, 34))}…</button>`).join('');
+    for (const b of document.querySelectorAll('[data-sug]')) {
+      b.onclick = () => { $('txtRespuesta').value = SUGERENCIAS[b.dataset.sug]; };
+    }
+    $('btnResponder').onclick = async () => {
+      const r = await api('/api/responder', { texto: $('txtRespuesta').value });
+      pintar(r.estado);
+      mostrarLectura(r);
+    };
+    return;
+  }
+
+  d.innerHTML = `
+    <p class="nota">Selecciona un cupo liberado para iniciar el flujo, o usa
+    <b>Procesar lote</b> para correr la ronda completa con una política de autorización fija.</p>
+    <p class="nota">Recorrido: <b>capacidad</b> decide si alcanza a reasignarse →
+    el <b>motor determinista</b> ordena → <b>emparejamiento</b> propone →
+    <b>una persona autoriza</b> → el backend bloquea y oferta →
+    <b>barreras</b> interpreta la respuesta → <b>preconsulta</b> prepara la atención.</p>`;
+  if (e.ultimaLectura) mostrarLectura({ lectura: e.ultimaLectura });
+}
+
+function mostrarLectura(r) {
+  if (!r.lectura) return;
+  const l = r.lectura;
+  const extra = r.preconsulta
+    ? `<p class="meta" style="margin:9px 0 0">Preconsulta generada · ${r.preconsulta.length} campos, ` +
+      `${r.preconsulta.filter((c) => c.procedencia === 'FALTANTE').length} faltantes. ` +
+      `No entra a la ficha clínica sin validación profesional.</p>` : '';
+  $('panelDecision').insertAdjacentHTML('beforeend', `
+    <div class="lectura">
+      <b>Lectura estructurada del agente de barreras</b>
+      <p class="meta" style="margin:6px 0">“${esc(l.textoOriginal)}”</p>
+      <code>disponibilidad: ${esc(l.disponibilidad)} · barrera: ${esc(l.barrera)} ·
+      dependeDeTercero: ${l.dependeDeTercero} · siguienteAccion: ${esc(l.siguienteAccion)}</code>
+      <p class="meta" style="margin:6px 0 0">${esc(l.detalleBarrera || '')}</p>
+      ${r.confirmado === true ? '<p class="t-ok" style="margin:8px 0 0">Cupo recuperado y confirmado.</p>' : ''}
+      ${r.confirmado === false ? '<p class="t-aviso" style="margin:8px 0 0">No prospera. El paciente conserva su lugar en la lista.</p>' : ''}
+      ${extra}
+    </div>`);
+}
+
+function pintarEquidad(a) {
+  const tono = a.veredicto.nivel === 'REGRESIVO' ? 'error' : a.veredicto.nivel === 'PROGRESIVO' ? 'ok' : 'info';
+  $('panelEquidad').innerHTML = `
+    <p><b class="t-${tono}">${esc(a.veredicto.nivel)}</b> · correlación
+    ${a.correlacionMedianaVsBrecha}</p>
+    <p class="nota">${esc(a.veredicto.texto)}</p>
+    <div class="scroll"><table>
+      <thead><tr><th>Establecimiento emisor</th><th class="num">Mediana of.</th>
+      <th class="num">En espera</th><th class="num">Asignados</th><th class="num">Completitud</th></tr></thead>
+      <tbody>${a.establecimientos.map((x) => `<tr>
+        <td>${esc(x.establecimiento)}</td>
+        <td class="num">${x.medianaOficialDias} d</td>
+        <td class="num">${n(x.enEspera)}</td>
+        <td class="num">${n(x.asignados)}</td>
+        <td class="num">${Math.round(x.tasaCompletitud * 100)}%</td></tr>`).join('')}</tbody>
+    </table></div>
+    <p class="nota">La última columna sustituye al castigo individual: la completitud es un
+    atributo del <b>establecimiento</b>, publicable bajo Ley 20.285 y accionable por quien puede
+    corregirla. El paciente nunca pierde su lugar.</p>`;
+}
+
+$('btnLote').onclick = async (ev) => { ev.target.disabled = true;
+  pintar(await api('/api/procesar-todo', {})); ev.target.disabled = false; };
+$('btnReiniciar').onclick = async () => pintar(await api('/api/reiniciar', { pacientes: 900 }));
+$('btnEquidad').onclick = async () => { const r = await api('/api/equidad', {}); pintar(r.estado); pintarEquidad(r.equidad); };
+
+api('/api/estado').then(pintar);
+</script>
+</body>
+</html>

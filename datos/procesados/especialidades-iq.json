@@ -1,0 +1,85 @@
+{
+  "fuente": {
+    "documento": "Informe Glosa 06, Ley 21.796 de Presupuestos 2026 - primer trimestre 2026",
+    "organismo": "Ministerio de Salud de Chile, Subsecretaria de Redes Asistenciales",
+    "sistemas": [
+      "SIGTE",
+      "SIGGES",
+      "REM A21 (DEIS)"
+    ],
+    "fechaCorte": "2026-03-31",
+    "url": "https://www.minsal.cl/wp-content/uploads/2026/07/Glosa-06-letra-a-b-c-i-j-k-comun-a-la-partida-1er-trimestre-1.pdf",
+    "licencia": "Documento publico de transparencia activa (Ley 20.285)",
+    "tabla": 21,
+    "descripcion": "Registros y personas en espera de IQ por especialidad",
+    "sha256Pdf": "eed1e288e8572bc87daefb4b366ebe915fe6b8b0563fc9abec1d746632bafefb"
+  },
+  "datos": {
+    "total": {
+      "registros": 458109,
+      "personas": 398496
+    },
+    "especialidades": [
+      {
+        "especialidad": "Traumatología",
+        "registros": 95703,
+        "personas": 80379
+      },
+      {
+        "especialidad": "Cirugía Digestiva",
+        "registros": 70298,
+        "personas": 67015
+      },
+      {
+        "especialidad": "Dermatología",
+        "registros": 53736,
+        "personas": 51983
+      },
+      {
+        "especialidad": "Odontología",
+        "registros": 43905,
+        "personas": 41759
+      },
+      {
+        "especialidad": "Otorrinolaringología",
+        "registros": 38149,
+        "personas": 33992
+      },
+      {
+        "especialidad": "Ginecología y Obstetricia",
+        "registros": 35179,
+        "personas": 32098
+      },
+      {
+        "especialidad": "Oftalmología",
+        "registros": 30154,
+        "personas": 24138
+      },
+      {
+        "especialidad": "Urología y Nefrología",
+        "registros": 29339,
+        "personas": 27159
+      },
+      {
+        "especialidad": "Neurocirugía",
+        "registros": 20724,
+        "personas": 18211
+      },
+      {
+        "especialidad": "Cirugía Cardiovascular",
+        "registros": 17112,
+        "personas": 14057
+      },
+      {
+        "especialidad": "Cirugía de Cabeza y Cuello",
+        "registros": 12403,
+        "personas": 11991
+      },
+      {
+        "especialidad": "Plástica y Reparadora",
+        "registros": 11407,
+        "personas": 9914
+      }
+    ]
+  }
+}
