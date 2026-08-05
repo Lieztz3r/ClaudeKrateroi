@@ -1,0 +1,10 @@
+# Fin de linea LF en todo el arbol.
+#
+# El extractor escribe LF siempre. Sin esto, en Windows git normaliza a CRLF al
+# hacer checkout y `npm run datos` deja los 10 JSON marcados como modificados
+# aunque el contenido sea identico byte a byte. Eso rompe justamente lo que el
+# pipeline promete: correr el script y obtener la misma salida.
+* text=auto eol=lf
+
+# El PDF oficial es la fuente primaria y no debe tocarse nunca.
+*.pdf binary
