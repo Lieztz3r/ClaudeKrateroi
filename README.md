@@ -303,14 +303,23 @@ más una tira de recorrido que muestra en qué etapa del flujo está la ronda, c
 compuerta humana marcada en otro color.
 
 El sistema de diseño reúne patrones de proyectos propios, **solo maquetación y tokens,
-sin logos ni imágenes**: la escala de color, radios, tipografía y el tema claro/oscuro de
-; el control segmentado y la nota de fuente junto al dato de
-; las secciones con  +  y el foco visible de .
+sin logos ni imágenes**:
 
-Cero recursos externos: ninguna fuente ni imagen se descarga, así que el panel se ve
-igual sin red — que es la razón de existir del modo MOCK. Agregar una pestaña es una
-entrada en el registro  y nada más; el tablist, los paneles, el  y la
-navegación por teclado se derivan de esa lista.
+| Patrón reutilizado | Origen |
+|---|---|
+| Escala de color, radios, tipografía y tema claro/oscuro | `KrateroiPagina` |
+| Control segmentado y nota de fuente junto al dato | `MapaChileTodo` |
+| Secciones con `aria-label` + `hidden`, foco visible | `GaWD` |
+
+**Cero recursos externos:** ninguna fuente ni imagen se descarga, así que el panel se ve
+igual sin red — que es exactamente la razón de existir del modo MOCK.
+
+**Escalable:** agregar una pestaña es una entrada en el registro `PESTANAS` y nada más;
+el tablist, los paneles, el `aria` y la navegación por teclado se derivan de esa lista.
+
+**Accesible:** roles `tablist` / `tab` / `tabpanel`, navegación con flechas, Inicio y Fin,
+región `aria-live` para anunciar cambios, salto al contenido, foco visible y respeto por
+`prefers-reduced-motion`.
 
 **Pendiente:** la corrida nacional de la auditoría de equidad sobre los 29 Servicios de
 Salud, donde sí hay dispersión territorial suficiente.
