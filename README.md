@@ -1,4 +1,4 @@
-# CUPO-K — recuperación de capacidad asistencial con agentes supervisados
+# Dashboard Lista de Espera — recuperación de capacidad con agentes supervisados
 
 > Adaptación chilena de dos mecanismos que ya operan en hospitales públicos chinos:
 > **候补挂号** (cola de suplencia: cuando alguien cancela, el sistema libera, bloquea y
@@ -121,7 +121,7 @@ prohíben expresamente. **Distribuciones: reales.**
 |---|---|
 | Antigüedad de espera | histograma de 7 tramos del Servicio (Tabla 17) |
 | Mezcla de especialidades | participación nacional por especialidad (Tabla 15) |
-| Establecimiento emisor | 28 establecimientos reales y su volumen (Tabla 28) |
+| Servicio de Salud emisor | volumen, mediana y promedio oficial de cada uno (Tabla 12) |
 | Fallas de contacto y renuncia | proporciones reales de causal de egreso (Tabla 24) |
 | Cupos que se caen | tasa real de suspensión del Servicio (Tablas 32 y 33) |
 
@@ -129,9 +129,11 @@ Lo único sin anclaje público es la **prioridad clínica**: el modelo de riesgo
 existe y está en producción, pero su salida por caso no es pública. Va marcada como
 `origenPrioridad: 'SINTETICA'` en cada registro.
 
-El escenario se sitúa en **Antofagasta** porque es el único Servicio de Salud con
-desglose por establecimiento en el informe (Tabla 28, con p10/mediana/p90 reales), y es
-lo que permite auditar el reparto contra un indicador territorial publicado.
+El escenario son los **6 Servicios de Salud de la Región Metropolitana**: 828.443 de los
+2.513.203 registros del país. Se eligen porque sus medianas oficiales van de **131 días
+(M. Oriente) a 372 (M. Norte)** — una dispersión de **2,84× dentro de una misma ciudad**.
+Esa dispersión es lo que permite auditar si el mecanismo reparte peor a quien ya estaba
+peor; sin ella la auditoría no puede concluir nada.
 
 Cada JSON en `datos/procesados/` lleva su propia procedencia, incluido el sha256 del PDF
 de origen. El extractor verifica que cada tabla sume el total que el propio informe
@@ -145,26 +147,32 @@ La primera versión del motor copiaba el filtro de pertinencia de forma literal:
 interconsulta con dataset incompleto quedaba fuera de la ronda. Es lo que hacen los
 sistemas de referencia.
 
-El problema es estructural: **la completitud de una interconsulta es un atributo del
-establecimiento que la emite, no de la persona que espera.** Filtrar por completitud es
-filtrar por territorio — y no aparece auditando las variables del modelo, porque no hay
-ningún campo "comuna" en el filtro. Solo aparece midiendo el resultado por territorio.
+El problema es estructural: **la completitud de una interconsulta es un atributo de la red
+que la emite, no de la persona que espera.** Filtrar por completitud es filtrar por
+territorio — y no aparece auditando las variables del modelo, porque no hay ningún campo
+"comuna" en el filtro. Solo aparece midiendo el resultado por territorio.
 
-**Corrección, implementada y anclada en pruebas:** la exigencia recae sobre el
-establecimiento. El paciente entra igual y conserva su reloj de espera; lo que se
-publica es la tasa de completitud del emisor (`equidad.completitudPorEstablecimiento`),
+**Corrección, implementada y anclada en pruebas:** la exigencia recae sobre el Servicio de
+Salud emisor. El paciente entra igual y conserva su reloj de espera; lo que se
+publica es la tasa de completitud del emisor (`equidad.completitudPorServicio`),
 que es accionable por quien puede corregirla y publicable bajo Ley 20.285.
 
 El modo literal se conserva bajo `bloquearIncompletas: true` **únicamente** para poder
 correr el contraste en la simulación.
 
-> **Advertencia honesta sobre este hallazgo.** En la cohorte de Antofagasta el efecto
-> regresivo **no es detectable**: dos hospitales concentran el 87 % de los registros de
-> la región, así que no hay dispersión territorial suficiente y ambos modos dan la misma
-> correlación (≈ −0,25, veredicto NEUTRO). El mecanismo de auditoría está construido y
-> funciona; lo que falta para demostrar el efecto es correrlo a escala nacional sobre
-> los 29 Servicios de Salud, donde las medianas oficiales sí van de 98 a 372 días. Está
-> anotado como el siguiente paso y no se presenta como resultado obtenido.
+> **El hallazgo, medido.** Con la **bolsa por Servicio** (por defecto) el filtro de
+> completitud **no puede** ser territorialmente regresivo: un cupo de M. Norte solo compite
+> entre pacientes de M. Norte, así que no hay competencia entre territorios. El filtro
+> cambia *quién* recibe el cupo en un 26 % de los casos, pero el reparto territorial no se
+> mueve ni un cupo.
+>
+> Al activar **bolsa regional** en modo debug se recuperan más cupos — y recién ahí aparece
+> el sesgo: el **M. Norte pierde 53 de 290 cupos (18 %)** bajo el filtro literal. Es el
+> Servicio con la peor mediana del país (372 días) y la peor completitud (54 %).
+>
+> Dicho de otro modo: **la eficiencia y el riesgo de inequidad vienen del mismo cambio.**
+> Abrir la bolsa es lo que hace que valga la pena, y es lo que la vuelve peligrosa si además
+> se filtra por completitud.
 
 ---
 
@@ -232,7 +240,7 @@ pueda dejar el sistema en un estado inválido.
 ```bash
 npm install          # solo @anthropic-ai/sdk
 npm run datos        # regenera los JSON desde el PDF oficial
-npm test             # 37 pruebas, incluidas las de cumplimiento y las de debug
+npm test             # 40 pruebas, incluidas las de cumplimiento y las de debug
 npm run demo         # ronda completa, dos veces, con la comparación
 npm run panel        # dashboard en http://localhost:8080
 ```
@@ -251,6 +259,36 @@ CLAUDE_MODEL=claude-opus-5     ANTHROPIC_API_KEY=...
 CLAUDE_ESFUERZO=medium         SERVICIO_SALUD=Antofagasta
 MODO_MOCK=true                 SEMILLA=20260806
 ```
+
+---
+
+## Agente de vigilancia (n8n)
+
+El panel es reactivo: alguien tiene que estar mirándolo. Una bolsa de cupos no espera —un
+cupo liberado a las 19:00 de un viernes, si nadie lo mira, se pierde.
+
+El flujo de `n8n/flujo-vigia-cupos.json` revisa la bolsa cada 5 minutos, la convierte en
+tickets clasificados por severidad, barre automáticamente lo que es legítimo automatizar y
+avisa cuando hace falta una persona.
+
+```
+detectar → clasificar → priorizar → empujar hasta la compuerta  │  AUTORIZAR
+              el agente de n8n hace todo esto                    │  una persona
+```
+
+**No existe ninguna ruta que apruebe.** No es que el flujo "decida no usarla":
+`src/api/vigilancia.mjs` no exporta nada que resuelva una aprobación, y
+`POST /api/vigilancia/barrer` se detiene apenas abre una autorización pendiente. Tres
+pruebas lo verifican.
+
+```bash
+npm run n8n:levantar    # usa la instancia de Desktop\VSC
+8n-local
+npm run panel
+# http://localhost:5678 → Import from File → n8n/flujo-vigia-cupos.json → activar
+```
+
+Ver [`n8n/README.md`](n8n/README.md) y [`REQUIREMENTS.md`](REQUIREMENTS.md).
 
 ---
 
@@ -283,8 +321,9 @@ src/agentes/         cliente de Claude (+ modo MOCK), equipo y ciclo agentivo
 src/motor/           orquestador transaccional, compuerta humana, ronda
 src/api/             servidor sin dependencias + sesión interactiva del panel
 src/debug.mjs        parámetros acotados del modo debug
+n8n/                 agente de vigilancia (flujo importable + guía)
 web/index.html       dashboard
-tests/               37 pruebas: reglas, cumplimiento y modo debug
+tests/               40 pruebas: reglas, cumplimiento, modo debug y límite de n8n
 ```
 
 ---
@@ -294,7 +333,8 @@ tests/               37 pruebas: reglas, cumplimiento y modo debug
 Construido y verificado: pipeline de datos reales, motor determinista, equipo de 6
 agentes con allowlist por agente, orquestador transaccional en SQLite con compuerta
 humana, auditoría append-only, auditoría de equidad, valorización económica con anclajes
-citados, modo debug acotado, dashboard web operativo, demo comparada y 37 pruebas.
+citados, modo debug acotado, dashboard web operativo, agente de vigilancia en n8n, demo
+comparada y 40 pruebas.
 
 ### Interfaz
 

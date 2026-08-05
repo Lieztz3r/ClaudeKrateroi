@@ -13,7 +13,7 @@
 import { generarRonda } from '../datos/cohorte.mjs';
 import { crearOrquestador } from '../motor/orquestador.mjs';
 import { fijarContextoMock, reiniciarMock } from '../agentes/cliente.mjs';
-import { indicadores, citaFuente, servicio } from '../datos/fuentes.mjs';
+import { indicadores, citaFuente } from '../datos/fuentes.mjs';
 import { CONFIG } from '../config.mjs';
 import { param, parametros, cuposRescatadosPorConfirmacion } from '../debug.mjs';
 import { impactoDeRonda, escenariosNacionales, ANCLAJES } from '../datos/valorizacion.mjs';
@@ -41,13 +41,13 @@ const activa = () => sesion ?? reiniciar() ?? sesion;
 export function estado() {
   const s = activa();
   const cupos = s.orq.db
-    .prepare('select id, especialidad, establecimiento, causa, horas_aviso, estado, paciente_confirmado from cupos order by id')
+    .prepare('select id, especialidad, servicio_salud, causa, horas_aviso, estado, paciente_confirmado from cupos order by id')
     .all();
 
   return {
     modo: CONFIG.modoMock ? 'MOCK' : 'CLAUDE',
     modelo: CONFIG.modoMock ? 'guion determinista' : CONFIG.modelo,
-    servicio: servicio(CONFIG.servicioSalud).nombre,
+    region: CONFIG.region,
     fuente: citaFuente(),
     indicadores: indicadores(),
     calibracion: s.ronda.calibracion,
@@ -99,7 +99,7 @@ export async function procesarCupo(cupoId) {
 
   await s.orq.correrAgente(
     'capacidad',
-    `Se libero el cupo ${cupoId} de ${cupo.especialidad} en ${cupo.establecimiento}, con ` +
+    `Se libero el cupo ${cupoId} de ${cupo.especialidad} en ${cupo.servicio_salud}, con ` +
       `${cupo.horas_aviso} horas de aviso, por causa "${cupo.causa}". Clasificalo y publicalo si corresponde.`,
   );
 
@@ -127,12 +127,12 @@ export async function procesarCupo(cupoId) {
     aprobacionId: ap.id,
     cupoId,
     especialidad: cupo.especialidad,
-    establecimientoCupo: cupo.establecimiento,
+    servicioCupo: cupo.servicio_salud,
     pacienteId: cand.paciente.id,
     rango: cand.rango,
     prioridad: cand.paciente.prioridad,
     diasEspera: cand.paciente.diasEspera,
-    establecimientoOrigen: cand.paciente.establecimientoOrigen,
+    servicioOrigen: cand.paciente.servicioSalud,
     pasaporte: cand.pasaporte,
     motivos: cand.elegibilidad.motivos.map((m) => m.texto),
     pendientes: cand.elegibilidad.pendientes.map((m) => m.texto),
@@ -254,14 +254,51 @@ export function agregarPacientes(cuantos) {
   return { ok: true, agregados, total: s.ronda.pacientes.length };
 }
 
+/** Ultima auditoria de equidad calculada, para la vigilancia. */
+export function ultimaEquidad() {
+  return activa().equidad ?? null;
+}
+
+/**
+ * Procesa cupos liberados hasta la compuerta humana y se detiene ahi.
+ *
+ * Es lo que el agente de n8n invoca en cada barrido. Nunca aprueba: en cuanto
+ * un cupo abre una autorizacion pendiente, el barrido termina y queda esperando
+ * a una persona. Ese corte es el que hace que automatizar esto sea legitimo.
+ *
+ * @param {number} limite
+ */
+export async function barrerCuposPendientes(limite = 5) {
+  const s = activa();
+  if (s.pendiente || s.ofertaAbierta) {
+    return { ok: true, procesados: 0, detenidoPor: s.pendiente ? 'AUTORIZACION_PENDIENTE' : 'OFERTA_ABIERTA' };
+  }
+
+  const umbral = param('umbralHorasAviso');
+  const candidatos = s.orq.db
+    .prepare("select id from cupos where estado = 'LIBERADO' and horas_aviso >= ? order by horas_aviso asc limit ?")
+    .all(umbral, Math.min(20, Math.max(1, limite)));
+
+  const hechos = [];
+  for (const { id } of candidatos) {
+    const r = await procesarCupo(id);
+    hechos.push({ cupoId: id, resultado: r.resultado ?? 'ERROR' });
+    if (r.resultado === 'ESPERANDO_AUTORIZACION_HUMANA') {
+      return { ok: true, procesados: hechos.length, detenidoPor: 'AUTORIZACION_PENDIENTE', hechos };
+    }
+  }
+  return { ok: true, procesados: hechos.length, detenidoPor: null, hechos };
+}
+
 /** Corre la auditoria de equidad sobre lo asignado hasta ahora. */
 export async function auditarEquidad() {
   const s = activa();
   await s.orq.correrAgente(
     'equidad',
-    'Audita el reparto de esta ronda contra la mediana oficial por establecimiento y publica el veredicto.',
+    'Audita el reparto de esta ronda contra la mediana oficial por Servicio de Salud y publica el veredicto.',
   );
   const auditoria = s.orq.api.auditarRonda();
+  s.equidad = auditoria;
   anotar(`Auditoria de equidad publicada: ${auditoria.veredicto.nivel}.`, auditoria.veredicto.nivel === 'REGRESIVO' ? 'error' : 'ok');
   return auditoria;
 }

@@ -12,7 +12,7 @@
  *
  *   - antiguedad de espera  -> histograma oficial de 7 tramos del Servicio (T17)
  *   - mezcla de especialidad -> participacion nacional por especialidad (T15)
- *   - establecimiento emisor -> establecimientos reales y su volumen (T28)
+ *   - Servicio de Salud emisor -> volumen y mediana oficial de cada uno (T12)
  *   - fallas de contacto     -> proporciones reales de causal de egreso (T24)
  *   - cupos que se caen      -> tasa real de suspension de electivas (T32/T33)
  *
@@ -23,14 +23,7 @@
  */
 
 import { CONFIG } from '../config.mjs';
-import {
-  antiguedadCne,
-  especialidadesCne,
-  establecimientos,
-  egresos,
-  servicio,
-  suspensiones,
-} from './fuentes.mjs';
+import { especialidadesCne, egresos, serviciosDelEscenario, suspensiones } from './fuentes.mjs';
 
 /** Limites en dias de los siete tramos de antiguedad que publica el informe. */
 const TRAMOS = Object.freeze([
@@ -114,13 +107,11 @@ function perfilConducta() {
  * }}
  */
 export function generarRonda(opciones = {}) {
-  const nombreServicio = opciones.servicioSalud ?? CONFIG.servicioSalud;
+  const nombres = opciones.serviciosSalud ?? CONFIG.serviciosSalud;
   const cantidad = opciones.pacientes ?? 240;
   const azar = generador(opciones.semilla ?? CONFIG.semilla);
 
-  const ss = servicio(nombreServicio);
-  if (!ss.antiguedad) throw new Error(`Sin histograma de antiguedad para ${nombreServicio}`);
-
+  const servicios = serviciosDelEscenario(nombres);
   const perfil = perfilConducta();
 
   // La ronda se concentra en las especialidades de mayor volumen real. No es un
@@ -129,16 +120,25 @@ export function generarRonda(opciones = {}) {
   // sobre las 67 a la vez.
   const espec = especialidadesCne()
     .especialidades.slice(0, opciones.especialidades ?? 8);
-  const establs = establecimientos().establecimientos;
-  const tramos = TRAMOS.map((t) => ({ ...t, peso: ss.antiguedad[t.clave] ?? 0 }));
+
+  // Cada Servicio trae su propio histograma de antiguedad (Tabla 17), su propia
+  // mediana (Tabla 12) y su propia tasa de suspension (Tabla 32). Un paciente
+  // del Metropolitano Norte no espera lo mismo que uno del Oriente, y la
+  // simulacion no puede promediarlos: esa diferencia es justamente el objeto de
+  // la auditoria de equidad.
+  const conTramos = servicios.map((s) => ({
+    ...s,
+    tramos: TRAMOS.map((t) => ({ ...t, peso: s.antiguedad[t.clave] ?? 0 })),
+  }));
 
   // -- Pacientes ------------------------------------------------------------
   const pacientes = [];
   for (let i = 0; i < cantidad; i += 1) {
-    const tramo = elegirPonderado(tramos, (t) => t.peso, azar);
+    // El Servicio se sortea por su volumen real de registros en espera.
+    const ss = elegirPonderado(conTramos, (s) => s.cne.registros, azar);
+    const tramo = elegirPonderado(ss.tramos, (t) => t.peso, azar);
     const diasEspera = tramo.desde + Math.floor(azar() * (tramo.hasta - tramo.desde + 1));
     const especialidad = elegirPonderado(espec, (e) => e.registros, azar).especialidad;
-    const establecimiento = elegirPonderado(establs, (e) => e.registros, azar);
 
     // Prioridad clinica: SINTETICA. Se sesga levemente hacia arriba con la
     // antiguedad porque un caso que lleva tres años esperando suele haber sido
@@ -156,18 +156,17 @@ export function generarRonda(opciones = {}) {
         origenPrioridad: 'SINTETICA',
         diasEspera,
         tramoAntiguedad: tramo.clave,
-        establecimientoOrigen: establecimiento.establecimiento,
-        medianaOficialEstablecimiento: establecimiento.medianaDias,
         servicioSalud: ss.nombre,
+        medianaOficialServicio: ss.cne.medianaDias,
 
         // Atributos operativos, todos sinteticos.
         contactoVerificado: azar() > perfil.probContactoFalla,
         disponibilidadInmediata: azar() > 0.32,
         derivacionVigente: azar() > 0.11,
-        // Completitud del dataset minimo de la interconsulta. Es un atributo
-        // del ESTABLECIMIENTO que la emite, no de la persona. Se modela como
-        // tal a proposito: es el nucleo de la auditoria de equidad.
-        datasetCompleto: azar() > penalizacionEmisor(establecimiento),
+        // Completitud del dataset minimo de la interconsulta. Es un atributo de
+        // la RED QUE LA EMITE, no de la persona. Se modela como tal a proposito:
+        // es el nucleo de la auditoria de equidad.
+        datasetCompleto: azar() > penalizacionEmisor(ss),
         aceptaOfertaSiContactado: azar() > perfil.probRechazaOferta,
       }),
     );
@@ -175,73 +174,83 @@ export function generarRonda(opciones = {}) {
 
   // -- Cupos que se liberan -------------------------------------------------
   //
-  // El volumen sale de la tasa real de suspension del Servicio aplicada a la
-  // programacion simulada, y el motivo de cada cupo se sortea con la
-  // distribucion nacional real de causales.
-  const tasaSuspension = (ss.suspensiones?.porcentaje ?? 6.81) / 100;
-  const programadas = Math.round(cantidad * 0.5);
-  const suspendidas = Math.max(1, Math.round(programadas * tasaSuspension * 4));
-
+  // El volumen sale de la tasa real de suspension de cada Servicio aplicada a
+  // su programacion simulada, y el motivo se sortea con la distribucion
+  // nacional real de causales.
   const causales = suspensionesPonderadas();
   const cupos = [];
-  for (let i = 0; i < suspendidas; i += 1) {
-    const causa = elegirPonderado(causales, (c) => c.suspensiones, azar);
-    const especialidad = elegirPonderado(espec, (e) => e.registros, azar).especialidad;
-    const establecimiento = elegirPonderado(
-      establs.filter((e) => e.establecimiento.startsWith('Hospital')),
-      (e) => e.registros,
-      azar,
-    );
+  let contadorCupo = 0;
 
-    cupos.push(
-      Object.freeze({
-        id: `C-${String(8000 + i)}`,
-        especialidad,
-        establecimiento: establecimiento.establecimiento,
-        servicioSalud: ss.nombre,
-        causaLiberacion: causa.causa,
-        // Solo las causas que se conocen con anticipacion dejan ventana util
-        // para reasignar. Una suspension atribuible al paciente suele avisarse
-        // el mismo dia y no alcanza a recolocarse.
-        // Las causas con aviso se conocen entre 1 y 11 dias antes; las del mismo
-        // dia caen entre 0 y 23 h. El rango llega hasta 23 y no hasta 5 para que
-        // el umbral sea una palanca real: mover el corte entre 6 y 24 h tiene
-        // que cambiar cuantos cupos son recuperables, o el parametro no sirve.
-        horasDeAviso: causa.avisoUtil ? 24 + Math.floor(azar() * 240) : Math.floor(azar() * 24),
-        reasignable: causa.avisoUtil,
-      }),
-    );
+  for (const ss of conTramos) {
+    const cuota = Math.round((cantidad * ss.cne.registros) / totalRegistros(conTramos));
+    const tasaSuspension = (ss.suspensiones?.porcentaje ?? 6.81) / 100;
+    const suspendidas = Math.max(1, Math.round(cuota * 0.5 * tasaSuspension * 4));
+
+    for (let i = 0; i < suspendidas; i += 1) {
+      const causa = elegirPonderado(causales, (c) => c.suspensiones, azar);
+      const especialidad = elegirPonderado(espec, (e) => e.registros, azar).especialidad;
+
+      cupos.push(
+        Object.freeze({
+          id: `C-${String(8000 + contadorCupo++)}`,
+          especialidad,
+          servicioSalud: ss.nombre,
+          medianaOficialServicio: ss.cne.medianaDias,
+          causaLiberacion: causa.causa,
+          // Las causas con aviso se conocen entre 1 y 11 dias antes; las del
+          // mismo dia caen entre 0 y 23 h. El rango llega hasta 23 y no hasta 5
+          // para que el umbral sea una palanca real: mover el corte entre 6 y 24
+          // horas tiene que cambiar cuantos cupos son recuperables, o el
+          // parametro del modo debug no sirve para nada.
+          horasDeAviso: causa.avisoUtil ? 24 + Math.floor(azar() * 240) : Math.floor(azar() * 24),
+          reasignable: causa.avisoUtil,
+        }),
+      );
+    }
   }
 
   return {
-    servicio: ss,
+    servicios,
     perfil,
     pacientes,
     cupos,
     calibracion: {
+      region: opciones.region ?? CONFIG.region,
+      serviciosSalud: servicios.map((s) => ({
+        nombre: s.nombre,
+        registrosOficiales: s.cne.registros,
+        medianaOficialDias: s.cne.medianaDias,
+        promedioOficialDias: s.cne.promedioDias,
+        tasaSuspensionOficial: s.suspensiones?.porcentaje ?? null,
+      })),
       pacientes: pacientes.length,
       cuposLiberados: cupos.length,
-      histogramaAntiguedad: Object.fromEntries(tramos.map((t) => [t.clave, t.peso])),
-      medianaOficialDias: ss.cne.medianaDias,
-      promedioOficialDias: ss.cne.promedioDias,
-      tasaSuspensionOficial: ss.suspensiones?.porcentaje ?? null,
-      establecimientosReales: establs.length,
+      registrosOficialesEscenario: totalRegistros(servicios),
+      medianaOficialMin: Math.min(...servicios.map((s) => s.cne.medianaDias)),
+      medianaOficialMax: Math.max(...servicios.map((s) => s.cne.medianaDias)),
       semilla: opciones.semilla ?? CONFIG.semilla,
     },
   };
 }
 
+const totalRegistros = (servicios) => servicios.reduce((a, s) => a + s.cne.registros, 0);
+
 /**
- * Probabilidad de que un establecimiento emita una interconsulta incompleta.
+ * Probabilidad de que la red de un Servicio emita una interconsulta incompleta.
  *
- * SINTETICO, pero anclado a una variable publicada: los establecimientos con
- * mayor dispersion entre p10 y p90 de espera (Tabla 28) son los que peor
- * controlan su proceso de derivacion. Se usa esa dispersion como proxy del
- * estado de la ficha, y queda declarado como proxy en la documentacion.
+ * SINTETICO, pero anclado a una variable publicada: se usa la razon entre el
+ * promedio y la mediana oficial de espera (Tabla 12) como proxy de control de
+ * proceso. Un Servicio cuyo promedio se despega mucho de su mediana tiene una
+ * cola larga de casos mal gestionados, y esa misma debilidad administrativa es
+ * la que produce interconsultas incompletas.
+ *
+ * Es un proxy y queda declarado como proxy. Lo que NO es sintetico es la
+ * consecuencia que importa: la completitud es un atributo de la red emisora,
+ * no de la persona que espera.
  */
-function penalizacionEmisor(est) {
-  const dispersion = est.p90 > 0 ? (est.p90 - est.p10) / est.p90 : 0.5;
-  return Math.min(0.55, Math.max(0.05, dispersion * 0.6));
+function penalizacionEmisor(ss) {
+  const razon = ss.cne.promedioDias / Math.max(1, ss.cne.medianaDias);
+  return Math.min(0.55, Math.max(0.08, (razon - 1) * 0.75));
 }
 
 /**

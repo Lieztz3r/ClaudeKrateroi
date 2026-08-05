@@ -26,7 +26,6 @@ const ESQUEMA = `
 create table cupos (
   id            text primary key,
   especialidad  text not null,
-  establecimiento text not null,
   servicio_salud  text not null,
   causa          text not null,
   horas_aviso    integer not null,
@@ -98,10 +97,10 @@ export function crearOrquestador(ronda, opciones = {}) {
   db.exec(ESQUEMA);
 
   const insCupo = db.prepare(
-    'insert into cupos (id, especialidad, establecimiento, servicio_salud, causa, horas_aviso) values (?,?,?,?,?,?)',
+    'insert into cupos (id, especialidad, servicio_salud, causa, horas_aviso) values (?,?,?,?,?)',
   );
   for (const c of ronda.cupos) {
-    insCupo.run(c.id, c.especialidad, c.establecimiento, c.servicioSalud, c.causaLiberacion, c.horasDeAviso);
+    insCupo.run(c.id, c.especialidad, c.servicioSalud, c.causaLiberacion, c.horasDeAviso);
   }
 
   const insPaciente = db.prepare('insert into pacientes (id, datos) values (?, ?)');
@@ -162,7 +161,7 @@ export function crearOrquestador(ronda, opciones = {}) {
       return {
         id: c.id,
         especialidad: c.especialidad,
-        establecimiento: c.establecimiento,
+        servicioSalud: c.servicio_salud,
         horasDeAviso: c.horas_aviso,
         causaLiberacion: c.causa,
         estado: c.estado,
@@ -204,6 +203,7 @@ export function crearOrquestador(ronda, opciones = {}) {
       const resultado = evaluarBolsa(cupo, pacientes, {
         maxCandidatos: param('maxCandidatos'),
         bloquearIncompletas: opciones.bloquearIncompletas === true,
+        bolsaRegional: param('bolsaRegional'),
       });
 
       estado.cupoActual = cupo;

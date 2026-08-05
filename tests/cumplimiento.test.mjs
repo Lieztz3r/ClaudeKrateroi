@@ -223,3 +223,41 @@ test('el paciente cuya oferta no prospera conserva su lugar en la lista', async 
     assert.equal(actual.diasEspera, original.diasEspera, 'el reloj de espera no se reinicia');
   }
 });
+
+// -- Limite del agente de n8n -------------------------------------------------
+
+test('la vigilancia no expone ninguna funcion que apruebe', async () => {
+  const vig = await import('../src/api/vigilancia.mjs');
+  const sospechosas = Object.keys(vig).filter((k) => /aprob|autoriz|confirm|resolver/i.test(k));
+  assert.deepEqual(sospechosas, [], 'La superficie de n8n no debe poder cruzar la compuerta humana');
+});
+
+test('el barrido automatico se detiene al abrir una autorizacion', async () => {
+  const sesion = await import('../src/api/sesion.mjs');
+  sesion.reiniciar({ pacientes: 400 });
+
+  const r = await sesion.barrerCuposPendientes(10);
+  assert.equal(r.ok, true);
+  // Con cupos disponibles, el barrido SIEMPRE termina en la compuerta: no puede
+  // vaciar la bolsa por su cuenta.
+  assert.equal(r.detenidoPor, 'AUTORIZACION_PENDIENTE');
+  assert.ok(r.procesados >= 1);
+
+  // Y un segundo barrido no avanza nada mientras la compuerta siga abierta.
+  const segundo = await sesion.barrerCuposPendientes(10);
+  assert.equal(segundo.procesados, 0);
+  assert.equal(segundo.detenidoPor, 'AUTORIZACION_PENDIENTE');
+});
+
+test('los tickets marcan como no automatizable todo lo que necesita una persona', async () => {
+  const sesion = await import('../src/api/sesion.mjs');
+  const vig = await import('../src/api/vigilancia.mjs');
+  sesion.reiniciar({ pacientes: 400 });
+  await sesion.barrerCuposPendientes(3);
+
+  const { tickets } = vig.tickets(sesion.estado(), null);
+  const gate = tickets.find((t) => t.tipo === 'AUTORIZACION_PENDIENTE');
+  assert.ok(gate, 'debe existir el ticket de compuerta abierta');
+  assert.equal(gate.accionAutomatizable, false);
+  assert.equal(gate.accion, 'REQUIERE_PERSONA');
+});

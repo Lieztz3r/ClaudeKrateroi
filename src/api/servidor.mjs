@@ -18,6 +18,7 @@ import { dirname, join } from 'node:path';
 import { CONFIG, verificarConfiguracion } from '../config.mjs';
 import * as sesion from './sesion.mjs';
 import * as debug from '../debug.mjs';
+import * as vigilancia from './vigilancia.mjs';
 
 const RAIZ = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 
@@ -86,6 +87,17 @@ const RUTAS = {
     const r = sesion.agregarPacientes(cuantos);
     return { ...r, estado: sesion.estado() };
   },
+
+  // -- Vigilancia (superficie del agente de n8n) ----------------------------
+  //
+  // Deliberadamente NO existe aqui ninguna ruta que apruebe. El agente detecta,
+  // clasifica, prioriza y empuja el flujo hasta la compuerta humana; cruzarla
+  // sigue siendo un acto de una persona. Ver src/api/vigilancia.mjs.
+  'GET /api/vigilancia': () => vigilancia.tickets(sesion.estado(), sesion.ultimaEquidad()),
+  'POST /api/vigilancia/barrer': async (req) => {
+    const { limite } = await cuerpoJson(req);
+    return sesion.barrerCuposPendientes(Number(limite) || 5);
+  },
 };
 
 const servidor = createServer(async (req, res) => {
@@ -111,7 +123,7 @@ const servidor = createServer(async (req, res) => {
 servidor.listen(CONFIG.puerto, () => {
   const modo = verificarConfiguracion();
   console.log('');
-  console.log('  CUPO-K  ·  panel de operacion');
+  console.log('  Dashboard Lista de Espera  ·  panel de operacion');
   console.log(`  http://localhost:${CONFIG.puerto}`);
   console.log(`  Modo: ${modo.modo}${modo.modelo ? ` (${modo.modelo})` : ` — ${modo.motivo}`}`);
   console.log('  Datos de personas sinteticos. Distribuciones oficiales MINSAL Glosa 06 1T-2026.');

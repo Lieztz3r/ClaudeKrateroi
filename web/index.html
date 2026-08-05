@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>CUPO-K · Panel de operación</title>
+<title>Dashboard Lista de Espera · Panel de operación</title>
 <style>
 /* ─────────────────────────────────────────────────────────────
    Sistema de diseño: solo tokens y patrones de maquetación reutilizados
@@ -204,7 +204,7 @@ footer a{color:var(--accent)}
   <div class="topbar-inner">
     <div class="brand">
       <div>
-        <span class="brand-word">CUPO-K</span>
+        <span class="brand-word">Dashboard Lista de Espera</span>
         <span class="brand-sub" id="brandSub">cargando…</span>
       </div>
     </div>
@@ -399,16 +399,15 @@ function renderPanorama(e, c) {
       <h3>Escenario simulado</h3>
       <div class="in">
         <dl>
-          <dt>Servicio de Salud</dt><dd>${esc(e.servicio)}</dd>
+          <dt>Escenario</dt><dd>${esc(e.region)} · ${e.calibracion.serviciosSalud.length} Servicios de Salud</dd>
           <dt>Cohorte</dt><dd>${n(e.calibracion.pacientes)} interconsultas sintéticas</dd>
           <dt>Cupos liberados en la ronda</dt><dd>${n(e.calibracion.cuposLiberados)}</dd>
-          <dt>Establecimientos emisores reales</dt><dd>${e.calibracion.establecimientosReales}</dd>
-          <dt>Mediana oficial del Servicio</dt><dd>${e.calibracion.medianaOficialDias} días</dd>
-          <dt>Tasa de suspensión oficial</dt><dd>${e.calibracion.tasaSuspensionOficial}%</dd>
+          <dt>Registros oficiales del escenario</dt><dd>${n(e.calibracion.registrosOficialesEscenario)}</dd>
+          <dt>Medianas oficiales</dt><dd>${e.calibracion.medianaOficialMin} a ${e.calibracion.medianaOficialMax} días (${(e.calibracion.medianaOficialMax/e.calibracion.medianaOficialMin).toFixed(2)}x)</dd>
           <dt>Semilla</dt><dd class="mono">${e.calibracion.semilla}</dd>
         </dl>
         <p class="nota"><b>Personas: 100 % sintéticas</b> — la ley no deja otra opción y las bases del
-        Lab lo prohíben. <b>Distribuciones: reales</b> — antigüedad, especialidad, establecimiento
+        Lab lo prohíben. <b>Distribuciones: reales</b> — antigüedad, especialidad, Servicio de Salud
         emisor, fallas de contacto y tasa de suspensión salen todas del informe oficial.</p>
       </div>
     </div>`;
@@ -487,11 +486,12 @@ function renderDecision(e, c) {
           <dl>
             <dt>Cupo</dt><dd class="mono">${esc(p.cupoId)}</dd>
             <dt>Especialidad</dt><dd>${esc(p.especialidad)}</dd>
+            <dt>Servicio del cupo</dt><dd>${esc(p.servicioCupo)}</dd>
             <dt>Candidato</dt><dd class="mono">${esc(p.pacienteId)}</dd>
             <dt>Lugar en el orden</dt><dd>${p.rango}</dd>
             <dt>Prioridad</dt><dd>${esc(p.prioridad)} <span style="color:var(--fg-dim)">(la fija el prestador)</span></dd>
             <dt>Espera acumulada</dt><dd>${n(p.diasEspera)} días</dd>
-            <dt>Establecimiento emisor</dt><dd>${esc(p.establecimientoOrigen)}</dd>
+            <dt>Servicio de origen</dt><dd>${esc(p.servicioOrigen)}</dd>
             <dt>Pasaporte</dt><dd>${esc(p.pasaporte.estado)}</dd>
           </dl>
           <ul class="motivos">${p.motivos.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>
@@ -593,7 +593,7 @@ function renderEquidad(e, c) {
     <div id="resEquidad">
       <div class="card"><div class="in">
         <p class="nota">Cruza el reparto contra un indicador que el motor <b>nunca vio</b>: la mediana
-        oficial de espera de cada establecimiento emisor (Glosa 06, Tabla 28). Un motor puede ser
+        oficial de espera de cada Servicio de Salud (Glosa 06, Tabla 12). Un motor puede ser
         regresivo sin contener una sola variable territorial — eso no se detecta auditando las
         variables del modelo, solo midiendo el resultado por territorio.</p>
         <p class="fuente">Ejecuta la auditoría para ver el veredicto de la ronda actual.</p>
@@ -615,17 +615,17 @@ function pintarEquidad(a) {
     <div class="kpis">
       ${kpi(a.veredicto.nivel, 'veredicto', a.veredicto.nivel === 'REGRESIVO')}
       ${kpi(String(a.correlacionMedianaVsBrecha), 'correlación mediana vs brecha')}
-      ${kpi(String(a.establecimientos.length), 'establecimientos auditados')}
+      ${kpi(String(a.servicios.length), 'servicios auditados')}
     </div>
     <div class="card">
       <div class="in">
         <p class="t-${tono}" style="font-size:13px">${esc(a.veredicto.texto)}</p>
         <div class="scroll" style="margin-top:.8rem"><table>
-          <thead><tr><th>Establecimiento emisor</th><th class="num">Mediana of.</th>
+          <thead><tr><th>Servicio de Salud</th><th class="num">Mediana of.</th>
           <th class="num">En espera</th><th class="num">Asignados</th>
           <th class="num">Brecha</th><th class="num">Completitud</th></tr></thead>
-          <tbody>${a.establecimientos.map((x) => `<tr>
-            <td>${esc(x.establecimiento)}</td>
+          <tbody>${a.servicios.map((x) => `<tr>
+            <td>${esc(x.servicio)}</td>
             <td class="num">${x.medianaOficialDias} d</td>
             <td class="num">${n(x.enEspera)}</td>
             <td class="num">${n(x.asignados)}</td>
@@ -633,11 +633,14 @@ function pintarEquidad(a) {
             <td class="num">${Math.round(x.tasaCompletitud * 100)}%</td></tr>`).join('')}</tbody>
         </table></div>
         <p class="nota">La última columna sustituye al castigo individual: la completitud es un
-        atributo del <b>establecimiento</b>, publicable bajo Ley 20.285 y accionable por quien puede
+        atributo de la <b>red emisora</b>, publicable bajo Ley 20.285 y accionable por quien puede
         corregirla. <b>El paciente nunca pierde su lugar.</b></p>
-        <p class="fuente">Advertencia honesta: en esta cohorte el efecto regresivo no es detectable
-        porque dos hospitales concentran la mayoría de los registros. El mecanismo funciona; falta
-        correrlo a escala nacional sobre los 29 Servicios de Salud.</p>
+        <p class="fuente"><b>Hallazgo:</b> con la <b>bolsa por Servicio</b> (por defecto) el filtro de
+        completitud no puede ser territorialmente regresivo, porque un cupo de M. Norte solo compite
+        entre pacientes de M. Norte. Al activar <b>bolsa regional</b> en Debug se recuperan más cupos
+        y recién ahí aparece el sesgo: el M. Norte —372 días de mediana, la peor del país— pierde
+        cupos frente a Servicios con mejor gestión administrativa. Eficiencia y riesgo vienen del
+        mismo cambio.</p>
       </div>
     </div>`;
 }
@@ -814,7 +817,7 @@ function renderDebug(e, c) {
 function pintar(e) {
   E = e;
 
-  $('#brandSub').textContent = `${e.servicio} · corte ${e.fuente.fechaCorte}`;
+  $('#brandSub').textContent = `${e.region} · ${e.calibracion.serviciosSalud.length} Servicios de Salud · corte ${e.fuente.fechaCorte}`;
   const pill = $('#pillModo');
   pill.className = 'pill ' + (e.modo === 'MOCK' ? 'mock' : 'claude');
   pill.lastElementChild.textContent = e.modo === 'MOCK' ? 'MOCK · sin red' : 'CLAUDE · ' + e.modelo;
@@ -843,10 +846,10 @@ function pintar(e) {
 $('#btnTema').onclick = () => {
   const claro = document.documentElement.dataset.theme === 'light';
   document.documentElement.dataset.theme = claro ? 'dark' : 'light';
-  try { localStorage.setItem('cupok-tema', claro ? 'dark' : 'light'); } catch {}
+  try { localStorage.setItem('dle-tema', claro ? 'dark' : 'light'); } catch {}
 };
 try {
-  const guardado = localStorage.getItem('cupok-tema');
+  const guardado = localStorage.getItem('dle-tema');
   if (guardado) document.documentElement.dataset.theme = guardado;
 } catch {}
 

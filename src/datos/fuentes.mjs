@@ -52,7 +52,7 @@ export const procedencia = () => cargar('procedencia.json');
  */
 export function servicio(nombre) {
   const clave = normalizar(nombre);
-  const buscar = (lista) => lista.find((s) => compatible(normalizar(s.servicio), clave));
+  const buscar = (lista) => resolver(lista, clave);
 
   const cne = buscar(esperaCne().servicios);
   if (!cne) {
@@ -69,6 +69,21 @@ export function servicio(nombre) {
   };
 }
 
+/**
+ * Los Servicios de Salud del escenario, con todos sus datos oficiales cruzados.
+ * Falla ruidosamente si alguno no existe: un escenario mal escrito no debe
+ * degradarse a una simulacion mas chica sin avisar.
+ *
+ * @param {Array<string>} nombres
+ */
+export function serviciosDelEscenario(nombres) {
+  return nombres.map((n) => {
+    const s = servicio(n);
+    if (!s.antiguedad) throw new Error(`Sin histograma de antiguedad para ${n}`);
+    return s;
+  });
+}
+
 /** Quita acentos, puntuacion y abreviaturas para comparar nombres de servicio. */
 function normalizar(texto) {
   return texto
@@ -81,7 +96,30 @@ function normalizar(texto) {
     .replace(/[^a-z]/g, '');
 }
 
-const compatible = (a, b) => a === b || a.startsWith(b) || b.startsWith(a);
+/**
+ * Resuelve un servicio dentro de una tabla.
+ *
+ * El prefijo NO puede usarse a la ligera: "msur" es prefijo de "msuroriente",
+ * asi que un `find` por prefijo devolvia los datos del Metropolitano Sur cuando
+ * se pedia el Sur Oriente, en silencio y con cifras plausibles. Por eso el
+ * orden es: coincidencia exacta primero, y prefijo solo si es inequivoco.
+ */
+function resolver(lista, clave) {
+  const exacto = lista.find((s) => normalizar(s.servicio) === clave);
+  if (exacto) return exacto;
+
+  const porPrefijo = lista.filter((s) => {
+    const n = normalizar(s.servicio);
+    return n.startsWith(clave) || clave.startsWith(n);
+  });
+  if (porPrefijo.length === 1) return porPrefijo[0];
+  if (porPrefijo.length > 1) {
+    throw new Error(
+      `Nombre de Servicio de Salud ambiguo: "${clave}" calza con ${porPrefijo.map((s) => s.servicio).join(', ')}`,
+    );
+  }
+  return undefined;
+}
 
 /**
  * Los tres numeros que sostienen la tesis del proyecto.

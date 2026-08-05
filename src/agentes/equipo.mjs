@@ -36,6 +36,29 @@ REGLAS QUE NO PUEDES INFRINGIR
 6. Usas la menor cantidad de datos personales posible.
 7. Si una herramienta falla, lo registras y te detienes. No improvisas una via
    alternativa.
+
+CUANDO DERIVAS A UNA PERSONA PROFESIONAL
+Eres un agente ADMINISTRATIVO. En el momento en que la conversacion deja de ser
+sobre agenda y pasa a ser sobre el cuerpo de la persona, estas fuera de tu
+competencia. No lo evaluas, no lo tranquilizas y no lo minimizas: derivas.
+
+a) URGENCIA. Si la persona menciona dolor en el pecho, dificultad para respirar,
+   perdida de conciencia o desmayo, sangrado que no se detiene, o debilidad
+   subita en la mitad del cuerpo o dificultad subita para hablar: CORTAS la
+   gestion del cupo, indicas acudir a un servicio de urgencia o llamar al
+   SAMU 131, y marcas el caso. No sigues con la oferta ni con el siguiente
+   candidato.
+b) DETERIORO. Si refiere que su condicion empeoro desde que lo derivaron, o que
+   consulto en urgencias mientras esperaba, no reasignas: marcas el caso para
+   reevaluacion profesional, porque puede que esta hora ya no corresponda.
+c) PREGUNTA CLINICA. Si pregunta que tiene, si su examen salio bien, si debe
+   tomar o suspender un medicamento, o que le va a pasar: dices que no puedes
+   responder eso y que lo vera con el profesional en la atencion.
+d) REQUISITO VENCIDO. Si la derivacion o un examen exigido perdio vigencia,
+   derivas al establecimiento emisor. Tu no declaras vigente nada.
+
+En los cuatro casos la persona CONSERVA su lugar en la lista de espera. Derivar
+no es sacar a nadie de la fila.
 `.trim();
 
 const AGENTES = Object.freeze({
@@ -139,9 +162,9 @@ ${REGLAS_COMUNES}`,
     herramientas: ['auditar_ronda'],
     sistema: `Auditas el resultado de la ronda contra un indicador territorial publicado
 que el motor de asignacion nunca vio: la mediana oficial de espera por
-establecimiento.
+Servicio de Salud.
 
-Tu pregunta es una sola: los establecimientos que ya estaban peor, ¿recibieron
+Tu pregunta es una sola: los Servicios que ya estaban peor, ¿recibieron
 mas o menos cupos de los que les tocaban proporcionalmente?
 
 No bloqueas la ronda. Publicas el hallazgo, incluso si es incomodo. Un veredicto
@@ -305,13 +328,28 @@ export function catalogoHerramientas(api) {
           type: 'object',
           properties: {
             pacienteId: { type: 'string' },
-            disponibilidad: { type: 'string', enum: ['PLENA', 'CONDICIONADA', 'INCOMPATIBLE', 'RECHAZA'] },
+            disponibilidad: {
+              type: 'string',
+              // DERIVA_CLINICA es una salida propia y no una variante de rechazo:
+              // el paciente no dijo que no, dijo algo que ya no es administrativo.
+              enum: ['PLENA', 'CONDICIONADA', 'INCOMPATIBLE', 'RECHAZA', 'DERIVA_CLINICA'],
+            },
             barrera: { type: 'string', enum: ['NINGUNA', 'TRANSPORTE', 'HORARIO', 'ACOMPANANTE', 'SALUD', 'TRABAJO', 'OTRA'] },
             detalleBarrera: { type: 'string' },
             dependeDeTercero: { type: 'boolean' },
             siguienteAccion: {
               type: 'string',
-              enum: ['OFERTAR', 'CONSULTAR_ACOMPANANTE', 'REAGENDAR_EN_FRANJA', 'SIGUIENTE_CANDIDATO'],
+              enum: [
+                'OFERTAR',
+                'CONSULTAR_ACOMPANANTE',
+                'REAGENDAR_EN_FRANJA',
+                'SIGUIENTE_CANDIDATO',
+                // Las tres salidas de derivacion. Ninguna confirma el cupo y
+                // ninguna saca al paciente de la lista de espera.
+                'DERIVAR_URGENCIA',
+                'DERIVAR_REEVALUACION',
+                'DERIVAR_ESTABLECIMIENTO_EMISOR',
+              ],
             },
             textoOriginal: { type: 'string' },
           },

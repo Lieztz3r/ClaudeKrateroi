@@ -54,10 +54,25 @@ export function evaluarElegibilidad(cupo, paciente, opciones = {}) {
     motivos.push({ codigo: 'ESPECIALIDAD_COINCIDE', texto: `Misma prestacion: ${cupo.especialidad}.` });
   }
 
-  if (paciente.servicioSalud !== cupo.servicioSalud) {
+  // Bolsa por Servicio (por defecto) vs bolsa regional.
+  //
+  // Esto no es un detalle de configuracion, es LA decision de diseño del
+  // mecanismo, y tiene una consecuencia que no se ve hasta que se mide:
+  //
+  //  - Bolsa por Servicio: un cupo de M. Norte solo puede ir a un paciente de
+  //    M. Norte. No hay competencia entre territorios, asi que NINGUN filtro
+  //    puede ser territorialmente regresivo. Tambien significa que un cupo se
+  //    pierde aunque haya alguien esperando lo mismo a veinte minutos.
+  //  - Bolsa regional: el cupo se ofrece a toda la Region Metropolitana. Es
+  //    mas eficiente, y por eso mismo abre la puerta al sesgo territorial: si
+  //    ademas se filtra por completitud de la interconsulta, los Servicios con
+  //    peor gestion administrativa pierden sistematicamente frente a los otros.
+  //
+  // Es decir: la eficiencia y el riesgo de inequidad vienen del mismo cambio.
+  if (!opciones.bolsaRegional && paciente.servicioSalud !== cupo.servicioSalud) {
     descartes.push({
       codigo: 'FUERA_DE_RED',
-      texto: 'El paciente pertenece a otro Servicio de Salud.',
+      texto: 'El paciente pertenece a otro Servicio de Salud y la bolsa opera por Servicio.',
     });
   }
 
@@ -224,10 +239,10 @@ export function huellaCandidato({ cupo, paciente, elegibilidad, rango }) {
  * Ejecuta el motor completo sobre una bolsa de pacientes para un cupo.
  * Es la unica funcion que las herramientas del agente pueden invocar.
  */
-export function evaluarBolsa(cupo, pacientes, { maxCandidatos = 6, bloquearIncompletas = false } = {}) {
+export function evaluarBolsa(cupo, pacientes, { maxCandidatos = 6, bloquearIncompletas = false, bolsaRegional = false } = {}) {
   const evaluados = pacientes.map((paciente) => ({
     paciente,
-    elegibilidad: evaluarElegibilidad(cupo, paciente, { bloquearIncompletas }),
+    elegibilidad: evaluarElegibilidad(cupo, paciente, { bloquearIncompletas, bolsaRegional }),
   }));
 
   const descartados = evaluados.filter((e) => e.elegibilidad.estado === ESTADO_ELEGIBILIDAD.NO_ELEGIBLE);

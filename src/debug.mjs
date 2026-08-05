@@ -50,6 +50,16 @@ const DEFINICIONES = Object.freeze({
     porDefecto: 22.6,
     ayuda: 'Parametro de valorizacion. Por defecto, el promedio del estudio externo de cola automatica (2025).',
   },
+  bolsaRegional: {
+    etiqueta: 'Bolsa regional (no por Servicio)',
+    tipo: 'booleano',
+    porDefecto: false,
+    ayuda:
+      'Con la bolsa por Servicio un cupo solo puede ir a un paciente del mismo Servicio y no hay ' +
+      'competencia territorial. Al abrirla a toda la region se recuperan mas cupos, pero recien ahi ' +
+      'un filtro de completitud puede volverse territorialmente regresivo. Eficiencia y riesgo vienen ' +
+      'del mismo cambio.',
+  },
   confirmacionAnticipada: {
     etiqueta: 'Confirmacion anticipada activa',
     tipo: 'booleano',

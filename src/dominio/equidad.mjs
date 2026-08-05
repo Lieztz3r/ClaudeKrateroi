@@ -8,18 +8,19 @@
  *
  * La unica forma de detectarlo es no auditar el modelo sino el RESULTADO,
  * cruzado contra un indicador territorial publicado que el modelo nunca vio.
- * Aqui ese indicador es la mediana oficial de espera por establecimiento
- * (Tabla 28 del informe Glosa 06), que existe solo para la Region de
- * Antofagasta y es la razon de que el escenario se situe ahi.
+ * Aqui ese indicador es la mediana oficial de espera por Servicio de Salud
+ * (Tabla 12 del informe Glosa 06). En la Region Metropolitana esas medianas van
+ * de 131 dias (M. Oriente) a 372 (M. Norte): una dispersion de 2,84x dentro de
+ * una misma ciudad, que es lo que hace la auditoria capaz de concluir algo.
  *
  * Esta auditoria no bloquea nada. Publica.
  */
 
-import { establecimientos } from '../datos/fuentes.mjs';
+import { esperaCne } from '../datos/fuentes.mjs';
 
 /**
  * Correlacion de Spearman entre dos series. Se usa rangos y no valores porque
- * la pregunta no es "cuanto" sino "en que direccion": ¿los establecimientos con
+ * la pregunta no es "cuanto" sino "en que direccion": ¿los Servicios con
  * peor mediana oficial reciben mas o menos cupos de los que les tocarian?
  */
 function spearman(xs, ys) {
@@ -55,15 +56,13 @@ function spearman(xs, ys) {
  */
 export function auditar({ pacientes, asignados }) {
   const recibio = new Set(asignados);
-  const oficiales = new Map(
-    establecimientos().establecimientos.map((e) => [e.establecimiento, e]),
-  );
+  const oficiales = new Map(esperaCne().servicios.map((s) => [s.servicio, s]));
 
-  const porEstablecimiento = new Map();
+  const porServicio = new Map();
   for (const p of pacientes) {
-    const actual = porEstablecimiento.get(p.establecimientoOrigen) ?? {
-      establecimiento: p.establecimientoOrigen,
-      medianaOficialDias: oficiales.get(p.establecimientoOrigen)?.medianaDias ?? null,
+    const actual = porServicio.get(p.servicioSalud) ?? {
+      servicio: p.servicioSalud,
+      medianaOficialDias: oficiales.get(p.servicioSalud)?.medianaDias ?? p.medianaOficialServicio ?? null,
       enEspera: 0,
       asignados: 0,
       datasetCompleto: 0,
@@ -71,13 +70,13 @@ export function auditar({ pacientes, asignados }) {
     actual.enEspera += 1;
     if (recibio.has(p.id)) actual.asignados += 1;
     if (p.datasetCompleto) actual.datasetCompleto += 1;
-    porEstablecimiento.set(p.establecimientoOrigen, actual);
+    porServicio.set(p.servicioSalud, actual);
   }
 
   const totalAsignados = asignados.length;
   const totalEspera = pacientes.length;
 
-  const filas = [...porEstablecimiento.values()]
+  const filas = [...porServicio.values()]
     .filter((f) => f.medianaOficialDias !== null && f.enEspera >= 3)
     .map((f) => {
       // Cupos que le tocarian si el reparto fuese estrictamente proporcional a
@@ -99,13 +98,13 @@ export function auditar({ pacientes, asignados }) {
   );
 
   return {
-    indicadorTerritorial: 'mediana oficial de dias de espera por establecimiento (Glosa 06, Tabla 28)',
-    establecimientos: filas,
+    indicadorTerritorial: 'mediana oficial de dias de espera por Servicio de Salud (Glosa 06, Tabla 12)',
+    servicios: filas,
     correlacionMedianaVsBrecha: correlacion,
     veredicto: veredicto(correlacion),
     // Este es el indicador que se publica en vez de castigar al paciente.
-    completitudPorEstablecimiento: filas
-      .map((f) => ({ establecimiento: f.establecimiento, tasaCompletitud: f.tasaCompletitud, emitidas: f.enEspera }))
+    completitudPorServicio: filas
+      .map((f) => ({ servicio: f.servicio, tasaCompletitud: f.tasaCompletitud, emitidas: f.enEspera }))
       .sort((a, b) => a.tasaCompletitud - b.tasaCompletitud),
   };
 }
@@ -117,7 +116,7 @@ export function auditar({ pacientes, asignados }) {
  * regresivo y hay que corregir el mecanismo, no explicarlo.
  */
 function veredicto(rho) {
-  if (rho === null) return { nivel: 'INSUFICIENTE', texto: 'Muy pocos establecimientos para concluir.' };
+  if (rho === null) return { nivel: 'INSUFICIENTE', texto: 'Muy pocos Servicios para concluir.' };
   if (rho <= -0.4) {
     return {
       nivel: 'REGRESIVO',

@@ -48,10 +48,20 @@ export const CONFIG = Object.freeze({
   puerto: num('PUERTO', 8080),
 
   // -- Escenario ------------------------------------------------------------
-  // Antofagasta es el unico Servicio de Salud con desglose por establecimiento
-  // publicado en el informe (Tabla 28), asi que es el unico donde la simulacion
-  // puede calibrarse contra percentiles reales y no solo contra una mediana.
-  servicioSalud: env.SERVICIO_SALUD ?? 'Antofagasta',
+  //
+  // Los seis Servicios de Salud de la Region Metropolitana. Se eligen por dos
+  // razones, y la segunda es la que importa:
+  //
+  //  1. Concentran 828.443 de los 2.513.203 registros de CNE del pais.
+  //  2. Sus medianas oficiales van de 131 dias (M. Oriente) a 372 (M. Norte):
+  //     una dispersion de 2,84x DENTRO de una misma ciudad. Esa dispersion es
+  //     lo que permite auditar si el mecanismo reparte peor a quien ya estaba
+  //     peor. Sin dispersion territorial la auditoria no puede concluir nada.
+  region: env.REGION ?? 'Region Metropolitana',
+  serviciosSalud: (env.SERVICIOS_SALUD ?? 'M. Norte,M. Occidente,M. Central,M. Oriente,M. Sur,M. Sur Oriente')
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean),
   semilla: num('SEMILLA', 20260806),
 });
 
