@@ -219,6 +219,8 @@ export function generarRonda(opciones = {}) {
     pacientes,
     cupos,
     calibracion: {
+      pacientes: pacientes.length,
+      cuposLiberados: cupos.length,
       histogramaAntiguedad: Object.fromEntries(tramos.map((t) => [t.clave, t.peso])),
       medianaOficialDias: ss.cne.medianaDias,
       promedioOficialDias: ss.cne.promedioDias,

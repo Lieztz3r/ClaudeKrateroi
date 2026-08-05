@@ -1,314 +1,472 @@
 <!doctype html>
-<html lang="es">
+<html lang="es" data-theme="dark">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>CUPO-K · Panel de operación</title>
 <style>
-  :root{
-    --fondo:#0d1117; --panel:#161b22; --panel2:#1c2330; --borde:#2c3441;
-    --texto:#e6edf3; --tenue:#8b949e; --acento:#4493f8;
-    --ok:#3fb950; --aviso:#d29922; --error:#f85149; --gate:#a371f7;
-  }
-  *{box-sizing:border-box}
-  body{margin:0;background:var(--fondo);color:var(--texto);
-       font:14px/1.55 ui-sans-serif,system-ui,"Segoe UI",Roboto,sans-serif}
-  header{padding:18px 24px;border-bottom:1px solid var(--borde);background:var(--panel);
-         display:flex;flex-wrap:wrap;gap:16px;align-items:baseline;justify-content:space-between}
-  h1{font-size:17px;margin:0;letter-spacing:.2px}
-  h1 span{color:var(--tenue);font-weight:400}
-  .meta{font-size:12px;color:var(--tenue)}
-  .chip{display:inline-block;padding:2px 9px;border-radius:999px;font-size:11px;
-        font-weight:600;letter-spacing:.4px;border:1px solid var(--borde);background:var(--panel2)}
-  .chip.mock{color:var(--aviso);border-color:#5a4708}
-  .chip.claude{color:var(--ok);border-color:#1d572a}
+/* ─────────────────────────────────────────────────────────────
+   Sistema de diseño: solo tokens y patrones de maquetación reutilizados
+   de proyectos propios. Ningún logo, imagen ni recurso de marca.
+     · escala de color, radios, tipografía y tema claro/oscuro → KrateroiPagina
+     · control segmentado y nota de fuente junto al dato        → MapaChileTodo
+     · secciones con aria-label + hidden y foco visible          → GaWD
 
-  main{display:grid;grid-template-columns:minmax(300px,1fr) minmax(380px,1.25fr) minmax(300px,1fr);
-       gap:16px;padding:16px 24px 40px}
-  @media(max-width:1200px){main{grid-template-columns:1fr}}
-  section{background:var(--panel);border:1px solid var(--borde);border-radius:10px;overflow:hidden}
-  section>h2{margin:0;padding:11px 14px;font-size:12px;letter-spacing:.7px;text-transform:uppercase;
-             color:var(--tenue);border-bottom:1px solid var(--borde);background:var(--panel2)}
-  .cuerpo{padding:14px}
+   Las familias tipográficas se declaran con respaldo de sistema y NO se
+   descargan: el panel tiene que verse igual sin red, porque el modo MOCK
+   existe justamente para que la demo no dependa de la conexión del recinto.
+   ───────────────────────────────────────────────────────────── */
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 
-  .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;
-        padding:14px 24px 0}
-  .kpi{background:var(--panel);border:1px solid var(--borde);border-radius:10px;padding:12px 14px}
-  .kpi b{display:block;font-size:22px;font-variant-numeric:tabular-nums;letter-spacing:-.5px}
-  .kpi small{color:var(--tenue);font-size:11px;display:block;margin-top:3px}
+:root{
+  --bg:#000; --bg-elev:#090909;
+  --surface:rgba(255,255,255,.045); --surface-hi:rgba(255,255,255,.08);
+  --fg:#fff; --fg-muted:rgba(255,255,255,.62); --fg-dim:rgba(255,255,255,.38);
+  --line:rgba(255,255,255,.12); --line-hi:rgba(255,255,255,.26);
+  --accent:#9bff9b; --accent-soft:rgba(155,255,155,.12); --accent-fg:#000;
+  --warn:#ffd58a; --alert:#ff9b9b;
+  --shadow-card:0 24px 60px -30px rgba(0,0,0,.9);
+  --r-sm:.5rem; --r-md:.75rem; --r-lg:1rem; --r-xl:1.5rem;
+  --gutter:clamp(1rem,3vw,2rem);
+  --t:160ms cubic-bezier(.4,0,.2,1);
+  --font-sans:'Plus Jakarta Sans',system-ui,-apple-system,'Segoe UI',sans-serif;
+  --font-display:'Fraunces',Georgia,serif;
+  --font-mono:'JetBrains Mono',ui-monospace,'Cascadia Code',Consolas,monospace;
+  color-scheme:dark;
+}
+[data-theme="light"]{
+  --bg:#fff; --bg-elev:#f6f6f6;
+  --surface:rgba(0,0,0,.035); --surface-hi:rgba(0,0,0,.06);
+  --fg:#000; --fg-muted:rgba(0,0,0,.62); --fg-dim:rgba(0,0,0,.4);
+  --line:rgba(0,0,0,.14); --line-hi:rgba(0,0,0,.3);
+  --accent:#0f6b3f; --accent-soft:rgba(15,107,63,.1); --accent-fg:#fff;
+  --warn:#8a5a00; --alert:#a11;
+  --shadow-card:0 24px 60px -30px rgba(0,0,0,.35);
+  color-scheme:light;
+}
+@media (prefers-reduced-motion:reduce){ *{transition:none!important;animation:none!important} }
 
-  table{width:100%;border-collapse:collapse;font-size:12.5px}
-  th,td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--borde)}
-  th{color:var(--tenue);font-weight:600;font-size:11px;text-transform:uppercase;letter-spacing:.4px}
-  td.num{text-align:right;font-variant-numeric:tabular-nums}
-  .scroll{max-height:340px;overflow:auto}
+body{background:var(--bg);color:var(--fg);font:15px/1.6 var(--font-sans);
+     -webkit-font-smoothing:antialiased}
+.sr-only{position:absolute;width:1px;height:1px;padding:0;overflow:hidden;
+         clip:rect(0 0 0 0);white-space:nowrap;border:0}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:var(--r-sm)}
+.mono{font-family:var(--font-mono);font-variant-numeric:tabular-nums}
+.num{text-align:right;font-variant-numeric:tabular-nums;font-family:var(--font-mono)}
 
-  button{font:inherit;font-size:12.5px;font-weight:600;padding:7px 13px;border-radius:7px;
-         border:1px solid var(--borde);background:var(--panel2);color:var(--texto);cursor:pointer}
-  button:hover:not(:disabled){border-color:var(--acento)}
-  button:disabled{opacity:.4;cursor:not-allowed}
-  button.primario{background:#1f6feb;border-color:#1f6feb;color:#fff}
-  button.peligro{background:transparent;border-color:#6e2c2c;color:var(--error)}
-  button.mini{padding:3px 9px;font-size:11px}
-  .fila-botones{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}
+/* ── Cabecera ───────────────────────────────────────────────── */
+.topbar{position:sticky;top:0;z-index:20;background:color-mix(in srgb,var(--bg) 88%,transparent);
+        backdrop-filter:blur(12px);border-bottom:1px solid var(--line)}
+.topbar-inner{display:flex;flex-wrap:wrap;gap:1rem;align-items:center;justify-content:space-between;
+              padding:.85rem var(--gutter)}
+.brand{display:flex;align-items:center;gap:.7rem;min-width:0}
+.brand-word{font-family:var(--font-display);font-size:1.05rem;font-weight:600;letter-spacing:-.2px}
+.brand-sub{display:block;font-size:11.5px;color:var(--fg-dim);font-family:var(--font-sans);font-weight:400}
+.topbar-actions{display:flex;align-items:center;gap:.5rem;flex-wrap:wrap}
 
-  .estado{font-size:11px;font-weight:600;padding:1px 7px;border-radius:5px;background:var(--panel2);
-          border:1px solid var(--borde)}
-  .e-LIBERADO{color:var(--tenue)} .e-EN_BOLSA{color:var(--acento);border-color:#1b3a5c}
-  .e-BLOQUEADO{color:var(--gate);border-color:#432a6b} .e-CONFIRMADO{color:var(--ok);border-color:#1d572a}
+.pill{display:inline-flex;align-items:center;gap:.45rem;padding:.32rem .7rem;border-radius:999px;
+      border:1px solid var(--line);background:var(--surface);font-size:11.5px;font-weight:600;
+      letter-spacing:.3px;white-space:nowrap}
+.pill .dot{width:6px;height:6px;border-radius:50%;background:currentColor;flex:none}
+.pill.mock{color:var(--warn);border-color:color-mix(in srgb,var(--warn) 40%,transparent)}
+.pill.claude{color:var(--accent);border-color:color-mix(in srgb,var(--accent) 40%,transparent)}
 
-  .gate{border:1px solid var(--gate);border-radius:10px;background:#1a1425}
-  .gate h3{margin:0;padding:11px 14px;font-size:12px;letter-spacing:.6px;text-transform:uppercase;
-           color:var(--gate);border-bottom:1px solid #432a6b}
-  dl{margin:0;display:grid;grid-template-columns:auto 1fr;gap:5px 14px;font-size:13px}
-  dt{color:var(--tenue)} dd{margin:0;font-variant-numeric:tabular-nums}
-  ul.motivos{margin:10px 0 0;padding-left:18px;font-size:12.5px;color:var(--tenue)}
-  ul.motivos li{margin:2px 0}
-  .huella{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:10.5px;color:var(--tenue);
-          word-break:break-all;margin-top:10px}
-  .nota{font-size:12px;color:var(--tenue);border-left:2px solid var(--borde);padding-left:10px;margin:12px 0}
+.btn{font:inherit;font-size:13px;font-weight:600;padding:.5rem .9rem;border-radius:var(--r-sm);
+     border:1px solid var(--line);background:var(--surface);color:var(--fg);cursor:pointer;
+     transition:background var(--t),border-color var(--t)}
+.btn:hover:not(:disabled){border-color:var(--line-hi);background:var(--surface-hi)}
+.btn:disabled{opacity:.42;cursor:not-allowed}
+.btn-primary{background:var(--accent);border-color:var(--accent);color:var(--accent-fg)}
+.btn-primary:hover:not(:disabled){filter:brightness(1.08);background:var(--accent)}
+.btn-danger{color:var(--alert);border-color:color-mix(in srgb,var(--alert) 35%,transparent)}
+.btn-sm{padding:.28rem .62rem;font-size:11.5px}
+.icon-btn{width:34px;height:34px;display:grid;place-items:center;padding:0;font-size:15px}
 
-  textarea{width:100%;background:var(--fondo);color:var(--texto);border:1px solid var(--borde);
-           border-radius:7px;padding:9px;font:inherit;font-size:13px;resize:vertical;min-height:64px}
-  .sugerencias{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 10px}
+/* ── Pestañas (patrón .seg de MapaChileTodo + aria de GaWD) ──── */
+.tabs{display:flex;gap:.25rem;overflow-x:auto;padding:0 var(--gutter) .7rem;
+      scrollbar-width:none}
+.tabs::-webkit-scrollbar{display:none}
+.tab{font:inherit;font-size:13px;font-weight:600;white-space:nowrap;cursor:pointer;
+     padding:.5rem .95rem;border-radius:999px;border:1px solid transparent;
+     background:transparent;color:var(--fg-muted);transition:all var(--t);
+     display:inline-flex;align-items:center;gap:.45rem}
+.tab:hover{color:var(--fg);background:var(--surface)}
+.tab[aria-selected="true"]{background:var(--accent-soft);color:var(--accent);
+                           border-color:color-mix(in srgb,var(--accent) 35%,transparent)}
+.tab .badge{font-size:10.5px;padding:.05rem .4rem;border-radius:999px;
+            background:var(--surface-hi);color:var(--fg-muted);font-family:var(--font-mono)}
+.tab[aria-selected="true"] .badge{background:var(--accent);color:var(--accent-fg)}
 
-  .lectura{background:var(--panel2);border:1px solid var(--borde);border-radius:8px;padding:11px;margin-top:12px}
-  .lectura code{color:var(--acento);font-size:12px}
+/* ── Recorrido: la tira didáctica que ubica al espectador ────── */
+.flujo{display:flex;gap:0;overflow-x:auto;padding:.55rem var(--gutter);
+       border-bottom:1px solid var(--line);background:var(--bg-elev);scrollbar-width:none}
+.flujo::-webkit-scrollbar{display:none}
+.paso{display:flex;align-items:center;gap:.45rem;font-size:11.5px;color:var(--fg-dim);
+      white-space:nowrap;padding-right:.7rem}
+.paso::after{content:'→';margin-left:.7rem;color:var(--line-hi)}
+.paso:last-child::after{content:''}
+.paso b{font-weight:600;font-size:11.5px}
+.paso.on{color:var(--accent)}
+.paso.hecho{color:var(--fg-muted)}
+.paso .n{width:17px;height:17px;flex:none;border-radius:50%;display:grid;place-items:center;
+         font-size:9.5px;font-weight:700;border:1px solid currentColor;font-family:var(--font-mono)}
+.paso.on .n{background:var(--accent);color:var(--accent-fg);border-color:var(--accent)}
+.paso.humano{color:var(--warn)}
+.paso.humano.on .n{background:var(--warn);color:#000;border-color:var(--warn)}
 
-  .log{list-style:none;margin:0;padding:0;font-size:12.5px}
-  .log li{padding:6px 0;border-bottom:1px solid var(--borde);display:flex;gap:8px}
-  .log time{color:var(--tenue);font-variant-numeric:tabular-nums;flex:none}
-  .t-ok{color:var(--ok)} .t-aviso{color:var(--aviso)} .t-error{color:var(--error)}
-  .t-gate{color:var(--gate)} .t-info{color:var(--texto)}
+/* ── Estructura ─────────────────────────────────────────────── */
+main{padding:1.1rem var(--gutter) 3rem;max-width:1500px;margin:0 auto}
+[role="tabpanel"][hidden]{display:none}
+.lead{color:var(--fg-muted);font-size:13.5px;max-width:66ch;margin-bottom:1.1rem}
+.lead b{color:var(--fg)}
+.grid{display:grid;gap:1rem}
+.g2{grid-template-columns:repeat(auto-fit,minmax(340px,1fr))}
+.g3{grid-template-columns:repeat(auto-fit,minmax(280px,1fr))}
+@media(max-width:760px){.g2,.g3{grid-template-columns:1fr}}
 
-  footer{padding:18px 24px;color:var(--tenue);font-size:11.5px;border-top:1px solid var(--borde)}
-  a{color:var(--acento)}
+.card{background:var(--bg-elev);border:1px solid var(--line);border-radius:var(--r-lg);overflow:hidden}
+.card>h3{margin:0;padding:.75rem 1rem;font-size:11px;letter-spacing:.7px;text-transform:uppercase;
+         color:var(--fg-dim);border-bottom:1px solid var(--line);font-weight:700}
+.card .in{padding:1rem}
+.eyebrow{font-size:10.5px;letter-spacing:1.1px;text-transform:uppercase;color:var(--accent);
+         font-weight:700;margin-bottom:.4rem}
+h2.sec{font-family:var(--font-display);font-size:1.35rem;font-weight:600;letter-spacing:-.3px;
+       margin-bottom:.35rem}
+
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(168px,1fr));gap:.7rem;margin-bottom:1.2rem}
+.kpi{background:var(--bg-elev);border:1px solid var(--line);border-radius:var(--r-md);padding:.85rem 1rem}
+.kpi b{display:block;font-size:1.6rem;font-family:var(--font-mono);font-variant-numeric:tabular-nums;
+       letter-spacing:-1px;line-height:1.15}
+.kpi small{display:block;color:var(--fg-dim);font-size:11px;margin-top:.25rem;line-height:1.35}
+.kpi.destacado b{color:var(--accent)}
+
+table{width:100%;border-collapse:collapse;font-size:12.5px}
+th,td{text-align:left;padding:.42rem .55rem;border-bottom:1px solid var(--line)}
+th{color:var(--fg-dim);font-weight:700;font-size:10.5px;text-transform:uppercase;letter-spacing:.5px}
+tbody tr:hover{background:var(--surface)}
+.scroll{max-height:400px;overflow:auto}
+
+dl{display:grid;grid-template-columns:auto 1fr;gap:.4rem 1rem;font-size:13px}
+dt{color:var(--fg-dim)} dd{font-variant-numeric:tabular-nums}
+
+.nota{font-size:12.5px;color:var(--fg-muted);border-left:2px solid var(--line-hi);
+      padding-left:.8rem;margin:.8rem 0}
+.nota b{color:var(--fg)}
+.fuente{font-size:11px;color:var(--fg-dim);margin-top:.7rem;line-height:1.5}
+.filas{display:flex;gap:.5rem;flex-wrap:wrap;margin-bottom:.9rem}
+
+.estado{font-size:10.5px;font-weight:700;padding:.1rem .45rem;border-radius:4px;
+        border:1px solid var(--line);letter-spacing:.3px}
+.e-LIBERADO{color:var(--fg-dim)}
+.e-EN_BOLSA{color:var(--accent);border-color:color-mix(in srgb,var(--accent) 35%,transparent)}
+.e-BLOQUEADO{color:var(--warn);border-color:color-mix(in srgb,var(--warn) 35%,transparent)}
+.e-CONFIRMADO{color:var(--accent);background:var(--accent-soft);
+              border-color:color-mix(in srgb,var(--accent) 45%,transparent)}
+
+.gate{border:1px solid var(--warn);border-radius:var(--r-lg);background:var(--bg-elev)}
+.gate>h3{color:var(--warn);border-bottom-color:color-mix(in srgb,var(--warn) 30%,transparent)}
+.motivos{margin:.7rem 0 0;padding-left:1.05rem;font-size:12.5px;color:var(--fg-muted)}
+.motivos li{margin:.15rem 0}
+.huella{font-family:var(--font-mono);font-size:10px;color:var(--fg-dim);word-break:break-all;
+        margin-top:.7rem;padding:.45rem .6rem;background:var(--surface);border-radius:var(--r-sm)}
+
+textarea,input[type=number]{width:100%;background:var(--bg);color:var(--fg);
+  border:1px solid var(--line);border-radius:var(--r-sm);padding:.55rem .7rem;font:inherit;font-size:13px}
+textarea{resize:vertical;min-height:66px}
+input[type=number]{width:104px}
+label.campo{display:block;font-size:12.5px;font-weight:600;margin-bottom:.25rem}
+.ayuda{font-size:11px;color:var(--fg-dim);line-height:1.45;margin-top:.2rem}
+
+.lectura{background:var(--surface);border:1px solid var(--line);border-radius:var(--r-md);
+         padding:.8rem;margin-top:.9rem}
+.lectura .cita{font-style:italic;color:var(--fg-muted);font-size:12.5px;margin:.4rem 0 .55rem}
+.campos{display:flex;flex-wrap:wrap;gap:.35rem}
+.campo-chip{font-family:var(--font-mono);font-size:11px;padding:.16rem .5rem;border-radius:5px;
+            background:var(--accent-soft);color:var(--accent)}
+
+.log{list-style:none;font-size:12.5px}
+.log li{padding:.42rem 0;border-bottom:1px solid var(--line);display:flex;gap:.6rem;align-items:baseline}
+.log time{color:var(--fg-dim);font-family:var(--font-mono);font-size:10.5px;flex:none}
+.t-ok{color:var(--accent)} .t-aviso{color:var(--warn)} .t-error{color:var(--alert)}
+.t-gate{color:var(--warn);font-weight:600} .t-info{color:var(--fg-muted)}
+
+.vacio{color:var(--fg-dim);font-size:13px;padding:1.6rem 0;text-align:center}
+footer{border-top:1px solid var(--line);padding:1.1rem var(--gutter);color:var(--fg-dim);font-size:11px;
+       line-height:1.6}
+footer a{color:var(--accent)}
 </style>
 </head>
 <body>
 
-<header>
-  <div>
-    <h1>CUPO-K <span>· recuperación de capacidad asistencial con agentes supervisados</span></h1>
-    <div class="meta" id="meta">cargando…</div>
+<a href="#principal" class="sr-only">Saltar al contenido</a>
+
+<header class="topbar">
+  <div class="topbar-inner">
+    <div class="brand">
+      <div>
+        <span class="brand-word">CUPO-K</span>
+        <span class="brand-sub" id="brandSub">cargando…</span>
+      </div>
+    </div>
+    <div class="topbar-actions">
+      <span class="pill" id="pillModo"><span class="dot"></span><span>—</span></span>
+      <button class="btn btn-primary" id="btnLote">Procesar lote</button>
+      <button class="btn" id="btnReiniciar">Reiniciar ronda</button>
+      <button class="btn icon-btn" id="btnTema" aria-label="Cambiar tema" title="Cambiar tema">◐</button>
+    </div>
   </div>
-  <div><span class="chip" id="chipModo">—</span></div>
+
+  <div class="tabs" role="tablist" aria-label="Secciones del panel" id="tabs"></div>
 </header>
 
-<div class="kpis" id="kpis"></div>
+<div class="flujo" id="flujo" aria-label="Etapa del recorrido"></div>
 
-<main>
-  <!-- Columna 1: bolsa de cupos -->
-  <section>
-    <h2>Cupos liberados</h2>
-    <div class="cuerpo">
-      <div class="fila-botones">
-        <button class="primario" id="btnLote">Procesar lote</button>
-        <button id="btnEquidad">Auditar equidad</button>
-        <button class="peligro" id="btnReiniciar">Reiniciar</button>
-      </div>
-      <div class="scroll">
-        <table>
-          <thead><tr><th>Cupo</th><th>Especialidad</th><th class="num">Aviso</th><th>Estado</th><th></th></tr></thead>
-          <tbody id="tablaCupos"></tbody>
-        </table>
-      </div>
-    </div>
-  </section>
-
-  <!-- Columna 2: compuerta humana + paciente -->
-  <section>
-    <h2>Decisión</h2>
-    <div class="cuerpo" id="panelDecision"></div>
-  </section>
-
-  <!-- Columna 3: bitácora y auditoría -->
-  <section>
-    <h2>Bitácora de la ronda</h2>
-    <div class="cuerpo">
-      <ul class="log" id="bitacora"></ul>
-    </div>
-  </section>
+<main id="principal">
+  <div id="paneles"></div>
 </main>
 
-<main style="grid-template-columns:1fr 1fr">
-  <section>
-    <h2>Auditoría de equidad territorial</h2>
-    <div class="cuerpo" id="panelEquidad">
-      <p class="nota">Cruza el reparto contra un indicador que el motor nunca vio: la mediana
-      oficial de espera de cada establecimiento emisor (Glosa 06, Tabla 28).</p>
-    </div>
-  </section>
-  <section>
-    <h2>Auditoría técnica (append-only)</h2>
-    <div class="cuerpo scroll">
-      <table><thead><tr><th>#</th><th>Actor</th><th>Evento</th></tr></thead>
-      <tbody id="tablaAuditoria"></tbody></table>
-    </div>
-  </section>
-</main>
-
-<main style="grid-template-columns:1fr 1fr">
-  <section>
-    <h2>Impacto económico, temporal y social</h2>
-    <div class="cuerpo" id="panelImpacto"></div>
-  </section>
-  <section>
-    <h2>Modo debug</h2>
-    <div class="cuerpo" id="panelDebug"></div>
-  </section>
-</main>
+<p class="sr-only" role="status" aria-live="polite" id="anuncio"></p>
 
 <footer id="pie"></footer>
 
 <script>
-const $ = (id) => document.getElementById(id);
+'use strict';
+
+const $ = (s, r = document) => r.querySelector(s);
 const n = (v) => Number(v ?? 0).toLocaleString('es-CL');
+const pct1 = (v) => Number(v ?? 0).toFixed(1);
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const mm = (v) => '$' + (v / 1e6).toLocaleString('es-CL', { maximumFractionDigits: 1 }) + ' M';
 
 async function api(ruta, cuerpo) {
-  const res = await fetch(ruta, cuerpo
-    ? { method:'POST', headers:{'content-type':'application/json'}, body: JSON.stringify(cuerpo) }
-    : { method: ruta.includes('procesar-todo') || ruta.includes('equidad') ? 'POST' : 'GET' });
+  const opciones = cuerpo === undefined
+    ? { method: 'GET' }
+    : { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(cuerpo) };
+  const res = await fetch(ruta, opciones);
+  if (!res.ok) throw new Error('HTTP ' + res.status);
   return res.json();
 }
 
-let ultimoEstado = null;
+const anunciar = (t) => { $('#anuncio').textContent = t; };
 
-function pintar(e) {
-  ultimoEstado = e;
+/* ─────────────────────────────────────────────────────────────
+   Registro de pestañas.
+   Agregar una sección es una entrada aquí y nada más: el tablist,
+   los paneles, el aria y el teclado se derivan de esta lista. Es la
+   parte que hace la interfaz escalable sin editar en cuatro lugares.
+   ───────────────────────────────────────────────────────────── */
+const PESTANAS = [
+  { id:'panorama',  titulo:'Panorama',  render:renderPanorama,
+    lead:'Por qué existe este sistema, con las cifras oficiales que lo justifican.' },
+  { id:'operacion', titulo:'Operación', render:renderOperacion, badge:(e)=>e.metricas.cuposConfirmados || null,
+    lead:'El recorrido completo de un cupo liberado, con la compuerta humana en el medio.' },
+  { id:'equidad',   titulo:'Equidad',   render:renderEquidad,
+    lead:'Auditoría del reparto contra un indicador territorial que el motor nunca vio.' },
+  { id:'impacto',   titulo:'Impacto',   render:renderImpacto,
+    lead:'Qué recupera esto en dinero, tiempo y acceso — y qué no.' },
+  { id:'auditoria', titulo:'Auditoría', render:renderAuditoria, badge:(e)=>e.metricas.eventosAuditoria || null,
+    lead:'Registro técnico append-only: cada herramienta, cada autorización, cada efecto.' },
+  { id:'debug',     titulo:'Debug',     render:renderDebug,
+    lead:'Parámetros del escenario. Los invariantes del servicio no se tocan desde aquí.' },
+];
 
-  $('chipModo').textContent = e.modo === 'MOCK' ? 'MODO MOCK · sin red' : 'CLAUDE · ' + e.modelo;
-  $('chipModo').className = 'chip ' + (e.modo === 'MOCK' ? 'mock' : 'claude');
-  $('meta').textContent =
-    `Servicio de Salud ${e.servicio} · ${e.fuente.fuente} · corte ${e.fuente.fechaCorte}`;
+let activa = PESTANAS[0].id;
+let E = null;
 
-  const i = e.indicadores, m = e.metricas;
-  $('kpis').innerHTML = [
-    [n(i.demanda.personasCne), 'personas esperando especialidad (país)'],
-    [i.demanda.medianaCneDias + ' días', 'mediana nacional de espera'],
-    [n(i.ofertaPerdida.suspendidas), `cirugías electivas suspendidas (${i.ofertaPerdida.porcentaje}%)`],
-    [i.egresos.porcentajeSinAtencion + '%', 'de los egresos salen SIN atención'],
-    [n(m.cuposConfirmados) + ' / ' + n(m.cuposRecuperables), 'cupos recuperados en esta ronda'],
-    [n(m.aprobacionesConcedidas), 'autorizaciones humanas registradas'],
-  ].map(([v, t]) => `<div class="kpi"><b>${esc(v)}</b><small>${esc(t)}</small></div>`).join('');
+function montarPestanas() {
+  $('#tabs').innerHTML = PESTANAS.map((p, i) => `
+    <button class="tab" role="tab" id="tab-${p.id}" aria-controls="panel-${p.id}"
+            aria-selected="${p.id === activa}" tabindex="${p.id === activa ? 0 : -1}">
+      ${esc(p.titulo)}<span class="badge" id="badge-${p.id}" hidden></span>
+    </button>`).join('');
 
-  $('tablaCupos').innerHTML = e.cupos.slice(0, 60).map((c) => `
+  $('#paneles').innerHTML = PESTANAS.map((p) => `
+    <section role="tabpanel" id="panel-${p.id}" aria-labelledby="tab-${p.id}"
+             tabindex="0" ${p.id === activa ? '' : 'hidden'}>
+      <p class="lead">${esc(p.lead)}</p>
+      <div id="cont-${p.id}"></div>
+    </section>`).join('');
+
+  const botones = [...document.querySelectorAll('[role="tab"]')];
+  botones.forEach((b, i) => {
+    b.onclick = () => activar(PESTANAS[i].id);
+    // Flechas, Inicio y Fin: navegación de tablist estándar.
+    b.onkeydown = (ev) => {
+      const salto = { ArrowRight: 1, ArrowLeft: -1 }[ev.key];
+      let destino = null;
+      if (salto) destino = (i + salto + botones.length) % botones.length;
+      else if (ev.key === 'Home') destino = 0;
+      else if (ev.key === 'End') destino = botones.length - 1;
+      if (destino === null) return;
+      ev.preventDefault();
+      activar(PESTANAS[destino].id);
+      botones[destino].focus();
+    };
+  });
+}
+
+function activar(id) {
+  activa = id;
+  for (const p of PESTANAS) {
+    const sel = p.id === id;
+    const tab = $('#tab-' + p.id);
+    tab.setAttribute('aria-selected', String(sel));
+    tab.tabIndex = sel ? 0 : -1;
+    $('#panel-' + p.id).hidden = !sel;
+  }
+  if (E) PESTANAS.find((p) => p.id === id).render(E, $('#cont-' + id));
+  anunciar('Sección ' + PESTANAS.find((p) => p.id === id).titulo);
+}
+
+/* ── Recorrido ─────────────────────────────────────────────── */
+const PASOS = [
+  { t:'Cupo liberado',  d:'capacidad' },
+  { t:'Orden',          d:'motor determinista' },
+  { t:'Propuesta',      d:'emparejamiento' },
+  { t:'Autorización',   d:'persona funcionaria', humano:true },
+  { t:'Oferta',         d:'backend, transacción' },
+  { t:'Respuesta',      d:'barreras' },
+  { t:'Preconsulta',    d:'preconsulta' },
+];
+
+function etapaActual(e) {
+  if (e.pendiente) return 3;
+  if (e.ofertaAbierta) return 5;
+  if (e.ultimaLectura) return 6;
+  return 0;
+}
+
+function pintarFlujo(e) {
+  const ahora = etapaActual(e);
+  $('#flujo').innerHTML = PASOS.map((p, i) => `
+    <div class="paso ${i === ahora ? 'on' : i < ahora ? 'hecho' : ''} ${p.humano ? 'humano' : ''}">
+      <span class="n">${i + 1}</span><b>${esc(p.t)}</b>
+      <span style="opacity:.7">${esc(p.d)}</span>
+    </div>`).join('');
+}
+
+/* ── Render por pestaña ────────────────────────────────────── */
+
+function renderPanorama(e, c) {
+  const i = e.indicadores;
+  c.innerHTML = `
+    <div class="kpis">
+      ${kpi(n(i.demanda.personasCne), 'personas esperando especialidad')}
+      ${kpi(i.demanda.medianaCneDias + ' d', 'mediana nacional de espera')}
+      ${kpi(n(i.demanda.personasIq), 'personas esperando cirugía')}
+      ${kpi(n(i.ofertaPerdida.suspendidas), `cirugías suspendidas (${i.ofertaPerdida.porcentaje}%)`, true)}
+    </div>
+
+    <div class="grid g2">
+      <div class="card">
+        <h3>Capacidad ya pagada que se pierde</h3>
+        <div class="in">
+          <dl>
+            <dt>Cirugías mayores programadas</dt><dd>${n(i.ofertaPerdida.programadas)}</dd>
+            <dt>Suspendidas</dt><dd>${n(i.ofertaPerdida.suspendidas)} (${i.ofertaPerdida.porcentaje}%)</dd>
+            <dt>Con aviso suficiente para reasignar</dt><dd class="t-ok">${n(i.ofertaPerdida.reprogramablesConAviso)}</dd>
+          </dl>
+          <table style="margin-top:.8rem"><thead><tr><th>Causal</th><th class="num">Casos</th></tr></thead><tbody>
+            ${[...i.ofertaPerdida.causales].sort((a,b)=>b.suspensiones-a.suspensiones).map((x)=>`
+              <tr><td>${esc(x.causa)}</td><td class="num">${n(x.suspensiones)}</td></tr>`).join('')}
+          </tbody></table>
+          <p class="nota">Las causas que <b>no</b> son atribuibles al paciente se conocen con horas o
+          días de anticipación. Ahí hay una ventana real para reasignar.</p>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3>Lo que ningún tablero de "mediana" muestra</h3>
+        <div class="in">
+          <div class="kpis" style="margin-bottom:.8rem">
+            ${kpi(i.egresos.porcentajeAtencionRealizada + '%', 'egresos que sí son atención')}
+            ${kpi(i.egresos.porcentajeSinAtencion + '%', 'salen SIN atención', true)}
+          </div>
+          <table><thead><tr><th>Causal de egreso</th><th class="num">Registros</th></tr></thead><tbody>
+            <tr><td>Renuncia o rechazo voluntario</td><td class="num">${n(i.egresos.sinAtencion.renunciaORechazo)}</td></tr>
+            <tr><td>Dos inasistencias</td><td class="num">${n(i.egresos.sinAtencion.dosInasistencias)}</td></tr>
+            <tr><td>Contacto no corresponde</td><td class="num">${n(i.egresos.sinAtencion.contactoNoCorresponde)}</td></tr>
+            <tr><td><b>Total sin atención</b></td><td class="num"><b>${n(i.egresos.sinAtencion.total)}</b></td></tr>
+          </tbody></table>
+          <p class="nota">Uno de cada tres egresos no es una atención. <b>No falta solo oferta:
+          también se pierde a la persona antes de atenderla.</b> Esa es la razón de que exista un
+          agente dedicado a interpretar lo que el paciente contesta.</p>
+        </div>
+      </div>
+    </div>
+
+    <div class="card" style="margin-top:1rem">
+      <h3>Escenario simulado</h3>
+      <div class="in">
+        <dl>
+          <dt>Servicio de Salud</dt><dd>${esc(e.servicio)}</dd>
+          <dt>Cohorte</dt><dd>${n(e.calibracion.pacientes)} interconsultas sintéticas</dd>
+          <dt>Cupos liberados en la ronda</dt><dd>${n(e.calibracion.cuposLiberados)}</dd>
+          <dt>Establecimientos emisores reales</dt><dd>${e.calibracion.establecimientosReales}</dd>
+          <dt>Mediana oficial del Servicio</dt><dd>${e.calibracion.medianaOficialDias} días</dd>
+          <dt>Tasa de suspensión oficial</dt><dd>${e.calibracion.tasaSuspensionOficial}%</dd>
+          <dt>Semilla</dt><dd class="mono">${e.calibracion.semilla}</dd>
+        </dl>
+        <p class="nota"><b>Personas: 100 % sintéticas</b> — la ley no deja otra opción y las bases del
+        Lab lo prohíben. <b>Distribuciones: reales</b> — antigüedad, especialidad, establecimiento
+        emisor, fallas de contacto y tasa de suspensión salen todas del informe oficial.</p>
+      </div>
+    </div>`;
+}
+
+const kpi = (v, t, alto) =>
+  `<div class="kpi ${alto ? 'destacado' : ''}"><b>${esc(v)}</b><small>${esc(t)}</small></div>`;
+
+function renderOperacion(e, c) {
+  const m = e.metricas;
+  c.innerHTML = `
+    <div class="kpis">
+      ${kpi(n(m.cuposConfirmados), 'cupos recuperados', true)}
+      ${kpi(n(m.cuposRecuperables), 'recuperables en la ronda')}
+      ${kpi(n(m.aprobacionesConcedidas), 'autorizaciones humanas')}
+      ${kpi(n(m.ofertasNoAceptadas), 'ofertas que no prosperaron')}
+    </div>
+    <div class="grid g2">
+      <div class="card">
+        <h3>Bolsa de cupos</h3>
+        <div class="in">
+          <div class="scroll"><table>
+            <thead><tr><th>Cupo</th><th>Especialidad</th><th class="num">Aviso</th><th>Estado</th><th></th></tr></thead>
+            <tbody id="tCupos"></tbody>
+          </table></div>
+        </div>
+      </div>
+      <div id="zonaDecision"></div>
+    </div>
+    <div class="card" style="margin-top:1rem">
+      <h3>Bitácora de la ronda</h3>
+      <div class="in scroll"><ul class="log" id="bitacora"></ul></div>
+    </div>`;
+
+  $('#tCupos').innerHTML = e.cupos.slice(0, 80).map((x) => `
     <tr>
-      <td>${esc(c.id)}</td>
-      <td>${esc(c.especialidad)}</td>
-      <td class="num">${c.horas_aviso} h</td>
-      <td><span class="estado e-${esc(c.estado)}">${esc(c.estado)}</span></td>
-      <td>${c.estado === 'LIBERADO'
-        ? `<button class="mini" data-cupo="${esc(c.id)}">Procesar</button>` : ''}</td>
-    </tr>`).join('');
+      <td class="mono">${esc(x.id)}</td>
+      <td>${esc(x.especialidad)}</td>
+      <td class="num">${x.horas_aviso} h</td>
+      <td><span class="estado e-${esc(x.estado)}">${esc(x.estado)}</span></td>
+      <td>${x.estado === 'LIBERADO' && !e.pendiente && !e.ofertaAbierta
+            ? `<button class="btn btn-sm" data-cupo="${esc(x.id)}">Procesar</button>` : ''}</td>
+    </tr>`).join('') || '<tr><td colspan="5" class="vacio">Sin cupos.</td></tr>';
 
-  for (const b of document.querySelectorAll('[data-cupo]')) {
-    b.onclick = async () => { b.disabled = true; pintar((await api('/api/procesar', { cupoId: b.dataset.cupo })).estado); };
+  for (const b of c.querySelectorAll('[data-cupo]')) {
+    b.onclick = async () => {
+      b.disabled = true;
+      anunciar('Procesando cupo ' + b.dataset.cupo);
+      pintar((await api('/api/procesar', { cupoId: b.dataset.cupo })).estado);
+    };
   }
 
-  $('bitacora').innerHTML = e.bitacora.map((l) => `
+  $('#bitacora').innerHTML = e.bitacora.map((l) => `
     <li><time>${new Date(l.ts).toLocaleTimeString('es-CL')}</time>
     <span class="t-${esc(l.tono)}">${esc(l.texto)}</span></li>`).join('')
-    || '<li class="t-info">Sin actividad todavía.</li>';
+    || '<li class="vacio">Sin actividad todavía.</li>';
 
-  $('tablaAuditoria').innerHTML = e.auditoria.map((a) => `
-    <tr><td class="num">${a.seq}</td><td>${esc(a.actor)}</td><td>${esc(a.tipo)}</td></tr>`).join('');
-
-  $('pie').innerHTML =
-    `Datos de personas: 100% sintéticos. Distribuciones, volúmenes y medianas: oficiales. ` +
-    `PDF sha256 <code>${esc(e.fuente.sha256Pdf.slice(0, 24))}…</code> · ` +
-    `<a href="${esc(e.fuente.url)}" target="_blank" rel="noopener">fuente</a>. ` +
-    `Prototipo de laboratorio: sin autenticación ni TLS, no apto para producción.`;
-
-  pintarDecision(e);
-  pintarImpacto(e);
-  pintarDebug(e);
-}
-
-const pesos = (v) => '$' + (v / 1e6).toLocaleString('es-CL', { maximumFractionDigits: 1 }) + ' M';
-
-function pintarImpacto(e) {
-  const i = e.impacto, a = e.anclajes, c = e.confirmacionAnticipada;
-  $('panelImpacto').innerHTML = `
-    <p class="nota"><b>No es ahorro en caja.</b> Es capacidad clínica ya financiada —hora de
-    especialista, box, pabellón— que de otro modo queda ociosa. Decir "ahorra X millones" sería
-    falso; lo correcto es "recupera X millones en prestaciones valorizadas que hoy se pierden".</p>
-
-    <dl>
-      <dt>Cupos recuperados en esta ronda</dt><dd>${n(i.economico.cuposRecuperados)}</dd>
-      <dt>Valorizado (arancel MAI)</dt><dd>${esc(pesos(i.economico.valorMai))}</dd>
-      <dt>Valorizado (arancel MLE)</dt><dd>${esc(pesos(i.economico.valorMle))}</dd>
-      <dt>Días-paciente evitados</dt><dd>${n(i.temporal.diasPacienteEvitados)}
-        <span class="meta">(${i.temporal.diasAdelantadosPorPaciente} d/paciente, proyección)</span></dd>
-      <dt>Barreras de acceso detectadas</dt><dd>${n(i.social.barrerasDetectadas)}</dd>
-      <dt>Pacientes que perdieron su lugar</dt><dd class="t-ok">${i.social.pacientesQuePerdieronSuLugar}</dd>
-    </dl>
-
-    <p class="nota" style="margin-top:14px"><b>Escenarios nacionales</b> — no son resultados de este
-    sistema. Es el valor de las prestaciones que volverían a usarse si se recuperara ese porcentaje
-    de la capacidad hoy perdida por inasistencia.</p>
-    <table><thead><tr><th>Recuperado</th><th class="num">Consultas</th>
-      <th class="num">Valor MAI</th><th class="num">Valor MLE</th></tr></thead>
-      <tbody>${e.escenarios.map((s) => `<tr>
-        <td>${Math.round(s.porcentaje * 100)}%</td>
-        <td class="num">${n(s.consultasRecuperadas)}</td>
-        <td class="num">${esc(pesos(s.valorMai))}</td>
-        <td class="num">${esc(pesos(s.valorMle))}</td></tr>`).join('')}</tbody></table>
-
-    <p class="nota" style="margin-top:14px"><b>La brecha.</b> ${esc(i.brecha.texto)}
-    ${c.activa ? `<br><b class="t-ok">Confirmación anticipada activa:</b> ${esc(c.explicacion)}`
-               : '<br><span class="t-aviso">Confirmación anticipada desactivada</span> — actívala en modo debug.'}</p>
-
-    <p class="meta" style="margin-top:12px">Anclajes externos (no salen de la Glosa 06):<br>
-    · ${esc(a.inasistencia.fuente)} — ${n(a.inasistencia.inasistencias)} inasistencias,
-    tasa ${(a.inasistencia.tasa * 100).toFixed(1)}%<br>
-    · ${esc(a.colaAutomatica.fuente)} — aceptación ${(a.colaAutomatica.tasaAceptacion * 100).toFixed(1)}%,
-    adelanto ${a.colaAutomatica.diasAdelantadosPromedio} días</p>`;
-}
-
-function pintarDebug(e) {
-  $('panelDebug').innerHTML = `
-    <p class="nota">Se puede mover lo que cambia el <b>escenario</b>. No se puede mover lo que
-    sostiene el <b>servicio</b>: la compuerta humana, la huella de evidencia, la auditoría
-    append-only, las allowlists por agente y la salvaguarda de equidad no están expuestas aquí
-    ni en ninguna ruta, y hay una prueba que lo verifica.</p>
-    <div id="controles">${e.parametros.map((p) => `
-      <div style="margin:9px 0">
-        <label style="display:block;font-size:12.5px;margin-bottom:3px">${esc(p.etiqueta)}
-          ${p.tipo !== 'booleano' ? `<span class="meta">(${p.min}–${p.max})</span>` : ''}</label>
-        ${p.tipo === 'booleano'
-          ? `<button class="mini" data-tog="${esc(p.clave)}" data-val="${p.valor}">${p.valor ? 'ACTIVA' : 'inactiva'}</button>`
-          : `<input type="number" data-par="${esc(p.clave)}" value="${p.valor}"
-               min="${p.min}" max="${p.max}" step="${p.tipo === 'entero' ? 1 : 0.1}"
-               style="width:110px;background:var(--fondo);color:var(--texto);border:1px solid var(--borde);border-radius:6px;padding:5px 8px;font:inherit">`}
-        <div class="meta">${esc(p.ayuda)}</div>
-      </div>`).join('')}</div>
-    <div class="fila-botones" style="margin-top:12px">
-      <button class="primario" id="btnAplicar">Aplicar parámetros</button>
-      <button id="btnRestablecer">Restablecer</button>
-    </div>
-    <hr style="border:0;border-top:1px solid var(--borde);margin:14px 0">
-    <label style="display:block;font-size:12.5px;margin-bottom:4px">Agregar pacientes en caliente</label>
-    <div class="fila-botones" style="margin:0">
-      <input type="number" id="cuantos" value="200" min="1" max="2000"
-        style="width:110px;background:var(--fondo);color:var(--texto);border:1px solid var(--borde);border-radius:6px;padding:5px 8px;font:inherit">
-      <button id="btnPacientes">Agregar a la cohorte</button>
-    </div>
-    <div class="meta" style="margin-top:6px">Amplía la bolsa de demanda sin reiniciar: los cupos
-    confirmados, las aprobaciones y la auditoría se conservan intactos.</div>`;
-
-  for (const b of document.querySelectorAll('[data-tog]')) {
-    b.onclick = async () => pintar((await api('/api/debug', { [b.dataset.tog]: b.dataset.val !== 'true' })).estado);
-  }
-  $('btnAplicar').onclick = async () => {
-    const cambios = {};
-    for (const i of document.querySelectorAll('[data-par]')) cambios[i.dataset.par] = i.value;
-    pintar((await api('/api/debug', cambios)).estado);
-  };
-  $('btnRestablecer').onclick = async () => pintar((await api('/api/debug/restablecer', {})).estado);
-  $('btnPacientes').onclick = async () =>
-    pintar((await api('/api/debug/pacientes', { cuantos: $('cuantos').value })).estado);
+  renderDecision(e, $('#zonaDecision'));
 }
 
 const SUGERENCIAS = [
@@ -319,121 +477,396 @@ const SUGERENCIAS = [
   'Sí, puedo ir sin problema.',
 ];
 
-function pintarDecision(e) {
-  const d = $('panelDecision');
-
+function renderDecision(e, c) {
   if (e.pendiente) {
     const p = e.pendiente;
-    d.innerHTML = `
+    c.innerHTML = `
       <div class="gate">
         <h3>Autorización humana requerida · alcance OFERTA</h3>
-        <div class="cuerpo">
+        <div class="in">
           <dl>
-            <dt>Cupo</dt><dd>${esc(p.cupoId)} · ${esc(p.especialidad)}</dd>
-            <dt>Establecimiento</dt><dd>${esc(p.establecimientoCupo)}</dd>
-            <dt>Candidato</dt><dd>${esc(p.pacienteId)} · lugar ${p.rango} del orden determinista</dd>
-            <dt>Prioridad</dt><dd>${esc(p.prioridad)} <span class="meta">(la fija el prestador)</span></dd>
-            <dt>Espera</dt><dd>${n(p.diasEspera)} días</dd>
-            <dt>Emisor</dt><dd>${esc(p.establecimientoOrigen)}</dd>
+            <dt>Cupo</dt><dd class="mono">${esc(p.cupoId)}</dd>
+            <dt>Especialidad</dt><dd>${esc(p.especialidad)}</dd>
+            <dt>Candidato</dt><dd class="mono">${esc(p.pacienteId)}</dd>
+            <dt>Lugar en el orden</dt><dd>${p.rango}</dd>
+            <dt>Prioridad</dt><dd>${esc(p.prioridad)} <span style="color:var(--fg-dim)">(la fija el prestador)</span></dd>
+            <dt>Espera acumulada</dt><dd>${n(p.diasEspera)} días</dd>
+            <dt>Establecimiento emisor</dt><dd>${esc(p.establecimientoOrigen)}</dd>
             <dt>Pasaporte</dt><dd>${esc(p.pasaporte.estado)}</dd>
           </dl>
           <ul class="motivos">${p.motivos.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>
           ${p.pendientes.length ? `<ul class="motivos">${p.pendientes.map((x) =>
             `<li class="t-aviso">Pendiente: ${esc(x)}</li>`).join('')}</ul>` : ''}
           <div class="huella">${esc(p.versionReglas)} · ${esc(p.huella)}</div>
-          <p class="nota">Nada se ha bloqueado ni ofertado todavía. El agente solo propuso.
-          Al autorizar, el backend ejecuta bloqueo y oferta en una transacción, contra este
+          <p class="nota">Nada se ha bloqueado ni ofertado todavía: el agente solo propuso. Al
+          autorizar, el backend ejecuta bloqueo y oferta <b>en una transacción</b>, contra este
           mismo candidato y esta misma huella de evidencia.</p>
-          <div class="fila-botones" style="margin:0">
-            <button class="primario" id="btnAprobar">Autorizar oferta</button>
-            <button class="peligro" id="btnRechazar">Rechazar propuesta</button>
+          <div class="filas" style="margin:0">
+            <button class="btn btn-primary" id="btnAprobar">Autorizar oferta</button>
+            <button class="btn btn-danger" id="btnRechazar">Rechazar propuesta</button>
           </div>
         </div>
       </div>`;
-    $('btnAprobar').onclick = async () => pintar((await api('/api/aprobacion', { decision:'APROBAR' })).estado);
-    $('btnRechazar').onclick = async () => pintar((await api('/api/aprobacion', { decision:'RECHAZAR' })).estado);
+    $('#btnAprobar').onclick = async () => pintar((await api('/api/aprobacion', { decision:'APROBAR' })).estado);
+    $('#btnRechazar').onclick = async () => pintar((await api('/api/aprobacion', { decision:'RECHAZAR' })).estado);
     return;
   }
 
   if (e.ofertaAbierta) {
     const o = e.ofertaAbierta;
-    d.innerHTML = `
-      <p class="nota">Oferta <b>${esc(o.ofertaId)}</b> enviada a ${esc(o.pacienteId)} por el cupo
-      ${esc(o.cupoId)}. El paciente responde con sus palabras, no con botones: ahí es donde un
-      sistema que solo entiende "aceptar/rechazar" pierde el cupo.</p>
-      <textarea id="txtRespuesta" placeholder="Escribe la respuesta del paciente…"></textarea>
-      <div class="sugerencias" id="sug"></div>
-      <button class="primario" id="btnResponder">Interpretar respuesta</button>`;
-    $('sug').innerHTML = SUGERENCIAS.map((s, k) =>
-      `<button class="mini" data-sug="${k}">${esc(s.slice(0, 34))}…</button>`).join('');
-    for (const b of document.querySelectorAll('[data-sug]')) {
-      b.onclick = () => { $('txtRespuesta').value = SUGERENCIAS[b.dataset.sug]; };
+    c.innerHTML = `
+      <div class="card">
+        <h3>El paciente responde</h3>
+        <div class="in">
+          <p class="nota">Oferta <b class="mono">${esc(o.ofertaId)}</b> enviada a
+          <b class="mono">${esc(o.pacienteId)}</b>. Responde con sus palabras, no con botones:
+          ahí es donde un sistema que solo entiende "aceptar/rechazar" pierde el cupo.</p>
+          <label class="campo" for="txtResp">Respuesta del paciente</label>
+          <textarea id="txtResp" placeholder="Escribe como hablaría una persona…"></textarea>
+          <div class="filas" style="margin:.6rem 0">
+            ${SUGERENCIAS.map((s, k) => `<button class="btn btn-sm" data-sug="${k}">${esc(s.slice(0, 30))}…</button>`).join('')}
+          </div>
+          <button class="btn btn-primary" id="btnResp">Interpretar respuesta</button>
+        </div>
+      </div>`;
+    for (const b of c.querySelectorAll('[data-sug]')) {
+      b.onclick = () => { $('#txtResp').value = SUGERENCIAS[b.dataset.sug]; $('#txtResp').focus(); };
     }
-    $('btnResponder').onclick = async () => {
-      const r = await api('/api/responder', { texto: $('txtRespuesta').value });
+    $('#btnResp').onclick = async () => {
+      const r = await api('/api/responder', { texto: $('#txtResp').value });
       pintar(r.estado);
       mostrarLectura(r);
     };
     return;
   }
 
-  d.innerHTML = `
-    <p class="nota">Selecciona un cupo liberado para iniciar el flujo, o usa
-    <b>Procesar lote</b> para correr la ronda completa con una política de autorización fija.</p>
-    <p class="nota">Recorrido: <b>capacidad</b> decide si alcanza a reasignarse →
-    el <b>motor determinista</b> ordena → <b>emparejamiento</b> propone →
-    <b>una persona autoriza</b> → el backend bloquea y oferta →
-    <b>barreras</b> interpreta la respuesta → <b>preconsulta</b> prepara la atención.</p>`;
+  c.innerHTML = `
+    <div class="card">
+      <h3>Cómo funciona</h3>
+      <div class="in">
+        <p class="nota">Elige un cupo <b>LIBERADO</b> para recorrer el flujo paso a paso, o usa
+        <b>Procesar lote</b> arriba para correr la ronda completa con una política de autorización fija.</p>
+        <ol class="motivos" style="padding-left:1.2rem">
+          <li><b>Capacidad</b> decide si el cupo alcanza a reasignarse (horas de aviso + causa).</li>
+          <li>El <b>motor determinista</b> filtra y ordena. Sin IA, reproducible.</li>
+          <li><b>Emparejamiento</b> propone y pide autorización.</li>
+          <li class="t-aviso"><b>Una persona autoriza.</b> Aquí se detiene todo.</li>
+          <li>El <b>backend</b> bloquea y oferta, en transacción.</li>
+          <li><b>Barreras</b> interpreta la respuesta en lenguaje natural.</li>
+          <li><b>Preconsulta</b> prepara la atención con procedencia por campo.</li>
+        </ol>
+        ${e.ultimaLectura ? '' : `<p class="fuente">Ningún agente ejecuta efectos sensibles: bloquear,
+        ofertar y confirmar los hace el backend tras la autorización.</p>`}
+      </div>
+    </div>`;
   if (e.ultimaLectura) mostrarLectura({ lectura: e.ultimaLectura });
 }
 
 function mostrarLectura(r) {
   if (!r.lectura) return;
   const l = r.lectura;
-  const extra = r.preconsulta
-    ? `<p class="meta" style="margin:9px 0 0">Preconsulta generada · ${r.preconsulta.length} campos, ` +
-      `${r.preconsulta.filter((c) => c.procedencia === 'FALTANTE').length} faltantes. ` +
-      `No entra a la ficha clínica sin validación profesional.</p>` : '';
-  $('panelDecision').insertAdjacentHTML('beforeend', `
+  const pre = r.preconsulta;
+  const html = `
     <div class="lectura">
-      <b>Lectura estructurada del agente de barreras</b>
-      <p class="meta" style="margin:6px 0">“${esc(l.textoOriginal)}”</p>
-      <code>disponibilidad: ${esc(l.disponibilidad)} · barrera: ${esc(l.barrera)} ·
-      dependeDeTercero: ${l.dependeDeTercero} · siguienteAccion: ${esc(l.siguienteAccion)}</code>
-      <p class="meta" style="margin:6px 0 0">${esc(l.detalleBarrera || '')}</p>
-      ${r.confirmado === true ? '<p class="t-ok" style="margin:8px 0 0">Cupo recuperado y confirmado.</p>' : ''}
-      ${r.confirmado === false ? '<p class="t-aviso" style="margin:8px 0 0">No prospera. El paciente conserva su lugar en la lista.</p>' : ''}
-      ${extra}
-    </div>`);
+      <div class="eyebrow">Lectura estructurada · agente de barreras</div>
+      <p class="cita">“${esc(l.textoOriginal)}”</p>
+      <div class="campos">
+        <span class="campo-chip">disponibilidad: ${esc(l.disponibilidad)}</span>
+        <span class="campo-chip">barrera: ${esc(l.barrera)}</span>
+        <span class="campo-chip">tercero: ${l.dependeDeTercero}</span>
+        <span class="campo-chip">→ ${esc(l.siguienteAccion)}</span>
+      </div>
+      ${l.detalleBarrera ? `<p class="fuente">${esc(l.detalleBarrera)}</p>` : ''}
+      ${r.confirmado === true ? '<p class="t-ok" style="margin-top:.6rem"><b>Cupo recuperado y confirmado.</b></p>' : ''}
+      ${r.confirmado === false ? '<p class="t-aviso" style="margin-top:.6rem">No prospera. El paciente <b>conserva su lugar</b> en la lista.</p>' : ''}
+      ${pre ? `<p class="fuente"><b>Preconsulta generada:</b> ${pre.length} campos,
+        ${pre.filter((x) => x.procedencia === 'FALTANTE').length} marcados FALTANTE.
+        No entra a la ficha clínica sin validación profesional.</p>` : ''}
+    </div>`;
+  const destino = $('#zonaDecision');
+  if (destino) destino.insertAdjacentHTML('beforeend', html);
+}
+
+function renderEquidad(e, c) {
+  c.innerHTML = `
+    <div class="filas"><button class="btn btn-primary" id="btnAuditar">Ejecutar auditoría</button></div>
+    <div id="resEquidad">
+      <div class="card"><div class="in">
+        <p class="nota">Cruza el reparto contra un indicador que el motor <b>nunca vio</b>: la mediana
+        oficial de espera de cada establecimiento emisor (Glosa 06, Tabla 28). Un motor puede ser
+        regresivo sin contener una sola variable territorial — eso no se detecta auditando las
+        variables del modelo, solo midiendo el resultado por territorio.</p>
+        <p class="fuente">Ejecuta la auditoría para ver el veredicto de la ronda actual.</p>
+      </div></div>
+    </div>`;
+  $('#btnAuditar').onclick = async () => {
+    const r = await api('/api/equidad', {});
+    E = r.estado; pintarFlujo(E);
+    pintarEquidad(r.equidad);
+    anunciar('Auditoría de equidad: ' + r.equidad.veredicto.nivel);
+  };
 }
 
 function pintarEquidad(a) {
+  const destino = $('#resEquidad');
+  if (!destino) return;
   const tono = a.veredicto.nivel === 'REGRESIVO' ? 'error' : a.veredicto.nivel === 'PROGRESIVO' ? 'ok' : 'info';
-  $('panelEquidad').innerHTML = `
-    <p><b class="t-${tono}">${esc(a.veredicto.nivel)}</b> · correlación
-    ${a.correlacionMedianaVsBrecha}</p>
-    <p class="nota">${esc(a.veredicto.texto)}</p>
-    <div class="scroll"><table>
-      <thead><tr><th>Establecimiento emisor</th><th class="num">Mediana of.</th>
-      <th class="num">En espera</th><th class="num">Asignados</th><th class="num">Completitud</th></tr></thead>
-      <tbody>${a.establecimientos.map((x) => `<tr>
-        <td>${esc(x.establecimiento)}</td>
-        <td class="num">${x.medianaOficialDias} d</td>
-        <td class="num">${n(x.enEspera)}</td>
-        <td class="num">${n(x.asignados)}</td>
-        <td class="num">${Math.round(x.tasaCompletitud * 100)}%</td></tr>`).join('')}</tbody>
-    </table></div>
-    <p class="nota">La última columna sustituye al castigo individual: la completitud es un
-    atributo del <b>establecimiento</b>, publicable bajo Ley 20.285 y accionable por quien puede
-    corregirla. El paciente nunca pierde su lugar.</p>`;
+  destino.innerHTML = `
+    <div class="kpis">
+      ${kpi(a.veredicto.nivel, 'veredicto', a.veredicto.nivel === 'REGRESIVO')}
+      ${kpi(String(a.correlacionMedianaVsBrecha), 'correlación mediana vs brecha')}
+      ${kpi(String(a.establecimientos.length), 'establecimientos auditados')}
+    </div>
+    <div class="card">
+      <div class="in">
+        <p class="t-${tono}" style="font-size:13px">${esc(a.veredicto.texto)}</p>
+        <div class="scroll" style="margin-top:.8rem"><table>
+          <thead><tr><th>Establecimiento emisor</th><th class="num">Mediana of.</th>
+          <th class="num">En espera</th><th class="num">Asignados</th>
+          <th class="num">Brecha</th><th class="num">Completitud</th></tr></thead>
+          <tbody>${a.establecimientos.map((x) => `<tr>
+            <td>${esc(x.establecimiento)}</td>
+            <td class="num">${x.medianaOficialDias} d</td>
+            <td class="num">${n(x.enEspera)}</td>
+            <td class="num">${n(x.asignados)}</td>
+            <td class="num ${x.brecha < 0 ? 't-aviso' : ''}">${x.brecha}</td>
+            <td class="num">${Math.round(x.tasaCompletitud * 100)}%</td></tr>`).join('')}</tbody>
+        </table></div>
+        <p class="nota">La última columna sustituye al castigo individual: la completitud es un
+        atributo del <b>establecimiento</b>, publicable bajo Ley 20.285 y accionable por quien puede
+        corregirla. <b>El paciente nunca pierde su lugar.</b></p>
+        <p class="fuente">Advertencia honesta: en esta cohorte el efecto regresivo no es detectable
+        porque dos hospitales concentran la mayoría de los registros. El mecanismo funciona; falta
+        correrlo a escala nacional sobre los 29 Servicios de Salud.</p>
+      </div>
+    </div>`;
 }
 
-$('btnLote').onclick = async (ev) => { ev.target.disabled = true;
-  pintar(await api('/api/procesar-todo', {})); ev.target.disabled = false; };
-$('btnReiniciar').onclick = async () => pintar(await api('/api/reiniciar', { pacientes: 900 }));
-$('btnEquidad').onclick = async () => { const r = await api('/api/equidad', {}); pintar(r.estado); pintarEquidad(r.equidad); };
+function renderImpacto(e, c) {
+  const i = e.impacto, a = e.anclajes, cf = e.confirmacionAnticipada;
+  c.innerHTML = `
+    <div class="kpis">
+      ${kpi(n(i.economico.cuposRecuperados), 'cupos recuperados', true)}
+      ${kpi(mm(i.economico.valorMai), 'valorizado (arancel MAI)')}
+      ${kpi(n(i.temporal.diasPacienteEvitados), 'días-paciente evitados')}
+      ${kpi(String(i.social.pacientesQuePerdieronSuLugar), 'perdieron su lugar')}
+    </div>
 
-api('/api/estado').then(pintar);
+    <div class="grid g2">
+      <div class="card">
+        <h3>Económico</h3>
+        <div class="in">
+          <p class="nota"><b>No es ahorro en caja.</b> Es capacidad clínica ya financiada —hora de
+          especialista, box, pabellón— que de otro modo queda ociosa. Decir "ahorra X millones"
+          sería falso; lo correcto es "recupera X millones en prestaciones valorizadas que hoy se
+          pierden".</p>
+          <dl>
+            <dt>Valor unitario por consulta (MAI)</dt><dd>$${n(i.economico.valorUnitarioMai)}</dd>
+            <dt>Recuperado esta ronda (MAI)</dt><dd>${mm(i.economico.valorMai)}</dd>
+            <dt>Recuperado esta ronda (MLE)</dt><dd>${mm(i.economico.valorMle)}</dd>
+          </dl>
+          <p class="fuente">Fuente: ${esc(i.economico.fuente)}</p>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3>Temporal y social</h3>
+        <div class="in">
+          <dl>
+            <dt>Adelanto por paciente</dt><dd>${i.temporal.diasAdelantadosPorPaciente} días</dd>
+            <dt>Días-paciente evitados</dt><dd>${n(i.temporal.diasPacienteEvitados)}</dd>
+            <dt>Personas atendidas antes</dt><dd>${n(i.social.personasAtendidasAntes)}</dd>
+            <dt>Barreras de acceso detectadas</dt><dd>${n(i.social.barrerasDetectadas)}</dd>
+            <dt>Pacientes que perdieron su lugar</dt><dd class="t-ok">${i.social.pacientesQuePerdieronSuLugar}</dd>
+          </dl>
+          <p class="nota">Cada oferta que no prospera <b>no es un fracaso</b>: es información sobre
+          por qué esa persona no pudo tomar el cupo.</p>
+          <p class="fuente">Proyección basada en: ${esc(i.temporal.fuente)}</p>
+        </div>
+      </div>
+    </div>
+
+    <div class="card" style="margin-top:1rem">
+      <h3>Escenarios nacionales — no son resultados de este sistema</h3>
+      <div class="in">
+        <table><thead><tr><th>Recuperado</th><th class="num">Consultas</th>
+          <th class="num">Valor MAI</th><th class="num">Valor MLE</th></tr></thead>
+          <tbody>${e.escenarios.map((s) => `<tr>
+            <td>${Math.round(s.porcentaje * 100)} %</td>
+            <td class="num">${n(s.consultasRecuperadas)}</td>
+            <td class="num">${mm(s.valorMai)}</td>
+            <td class="num">${mm(s.valorMle)}</td></tr>`).join('')}</tbody></table>
+        <p class="nota"><b>La brecha.</b> ${esc(i.brecha.texto)}</p>
+        <p class="${cf.activa ? 't-ok' : 't-aviso'}" style="font-size:12.5px">
+          ${cf.activa ? '<b>Confirmación anticipada activa:</b> ' + esc(cf.explicacion)
+                      : '<b>Confirmación anticipada desactivada</b> — actívala en la pestaña Debug para ver su efecto.'}</p>
+        <p class="fuente"><b>Anclajes externos</b> (no salen de la Glosa 06 y no se pueden regenerar
+        desde el PDF; viven aparte en <span class="mono">src/datos/valorizacion.mjs</span>):<br>
+        · ${esc(a.inasistencia.fuente)} — ${n(a.inasistencia.inasistencias)} inasistencias,
+        tasa ${pct1(a.inasistencia.tasa * 100)} %<br>
+        · ${esc(a.colaAutomatica.fuente)} — aceptación ${pct1(a.colaAutomatica.tasaAceptacion * 100)} %,
+        adelanto ${a.colaAutomatica.diasAdelantadosPromedio} días</p>
+      </div>
+    </div>`;
+}
+
+function renderAuditoria(e, c) {
+  const porTipo = e.auditoria.reduce((acc, x) => { acc[x.tipo] = (acc[x.tipo] ?? 0) + 1; return acc; }, {});
+  c.innerHTML = `
+    <div class="kpis">
+      ${kpi(n(e.metricas.eventosAuditoria), 'eventos registrados')}
+      ${kpi(n(e.metricas.aprobacionesConcedidas), 'autorizaciones con revisor y huella')}
+      ${kpi('0', 'efectos sin autorización previa', true)}
+    </div>
+    <div class="grid g2">
+      <div class="card"><h3>Eventos recientes (append-only)</h3>
+        <div class="in scroll"><table>
+          <thead><tr><th class="num">#</th><th>Hora</th><th>Actor</th><th>Evento</th></tr></thead>
+          <tbody>${e.auditoria.map((x) => `<tr>
+            <td class="num">${x.seq}</td>
+            <td class="mono" style="font-size:11px">${new Date(x.ts).toLocaleTimeString('es-CL')}</td>
+            <td>${esc(x.actor)}</td><td class="mono" style="font-size:11px">${esc(x.tipo)}</td>
+          </tr>`).join('') || '<tr><td colspan="4" class="vacio">Sin eventos.</td></tr>'}</tbody>
+        </table></div>
+      </div>
+      <div class="card"><h3>Resumen por tipo</h3>
+        <div class="in scroll"><table>
+          <thead><tr><th>Tipo de evento</th><th class="num">Veces</th></tr></thead>
+          <tbody>${Object.entries(porTipo).sort((a,b)=>b[1]-a[1]).map(([t,v]) => `
+            <tr><td class="mono" style="font-size:11.5px">${esc(t)}</td><td class="num">${n(v)}</td></tr>`).join('')
+            || '<tr><td colspan="2" class="vacio">Sin eventos.</td></tr>'}</tbody>
+        </table>
+        <p class="nota">La secuencia es estrictamente creciente y ningún evento se borra ni se
+        modifica. Cada herramienta ejecutada tiene su par solicitada/completada.</p>
+        </div>
+      </div>
+    </div>`;
+}
+
+function renderDebug(e, c) {
+  c.innerHTML = `
+    <div class="grid g2">
+      <div class="card"><h3>Parámetros del escenario</h3>
+        <div class="in">
+          ${e.parametros.map((p) => `
+            <div style="margin:.75rem 0">
+              <label class="campo" ${p.tipo !== 'booleano' ? `for="p-${esc(p.clave)}"` : ''}>
+                ${esc(p.etiqueta)}
+                ${p.tipo !== 'booleano' ? `<span style="color:var(--fg-dim);font-weight:400">(${p.min}–${p.max})</span>` : ''}
+              </label>
+              ${p.tipo === 'booleano'
+                ? `<button class="btn btn-sm ${p.valor ? 'btn-primary' : ''}" data-tog="${esc(p.clave)}"
+                     data-val="${p.valor}" aria-pressed="${p.valor}">${p.valor ? 'ACTIVA' : 'inactiva'}</button>`
+                : `<input type="number" id="p-${esc(p.clave)}" data-par="${esc(p.clave)}" value="${p.valor}"
+                     min="${p.min}" max="${p.max}" step="${p.tipo === 'entero' ? 1 : 0.1}">`}
+              <div class="ayuda">${esc(p.ayuda)}</div>
+            </div>`).join('')}
+          <div class="filas" style="margin-top:1rem">
+            <button class="btn btn-primary" id="btnAplicar">Aplicar</button>
+            <button class="btn" id="btnRestablecer">Restablecer</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="card"><h3>Cohorte y límites</h3>
+        <div class="in">
+          <label class="campo" for="cuantos">Agregar pacientes en caliente</label>
+          <div class="filas" style="margin:0">
+            <input type="number" id="cuantos" value="200" min="1" max="2000">
+            <button class="btn" id="btnPacientes">Agregar a la cohorte</button>
+          </div>
+          <div class="ayuda">Amplía la bolsa de demanda sin reiniciar: los cupos confirmados, las
+          aprobaciones y la auditoría se conservan intactos.</div>
+
+          <p class="nota" style="margin-top:1.2rem"><b>Se puede mover lo que cambia el escenario.
+          No se puede mover lo que sostiene el servicio.</b></p>
+          <p style="font-size:12.5px;color:var(--fg-dim);margin-bottom:.4rem">No ajustable desde aquí
+          ni desde ninguna ruta, y hay una prueba que lo verifica:</p>
+          <ul class="motivos" id="noAjustables"></ul>
+          <p class="fuente">Un modo debug que puede apagar la compuerta humana no es un modo debug,
+          es una puerta trasera. Las claves desconocidas se rechazan y los valores fuera de rango se
+          recortan, para que el panel no pueda dejar el sistema en un estado inválido.</p>
+        </div>
+      </div>
+    </div>`;
+
+  api('/api/debug').then((d) => {
+    const ul = $('#noAjustables');
+    if (ul) ul.innerHTML = d.noAjustables.map((x) => `<li class="t-ok">${esc(x)}</li>`).join('');
+  }).catch(() => {});
+
+  for (const b of c.querySelectorAll('[data-tog]')) {
+    b.onclick = async () => pintar((await api('/api/debug', { [b.dataset.tog]: b.dataset.val !== 'true' })).estado);
+  }
+  $('#btnAplicar').onclick = async () => {
+    const cambios = {};
+    for (const i of c.querySelectorAll('[data-par]')) cambios[i.dataset.par] = i.value;
+    const r = await api('/api/debug', cambios);
+    pintar(r.estado);
+    anunciar('Parámetros aplicados: ' + Object.keys(r.aplicados).join(', '));
+  };
+  $('#btnRestablecer').onclick = async () => pintar((await api('/api/debug/restablecer', {})).estado);
+  $('#btnPacientes').onclick = async () =>
+    pintar((await api('/api/debug/pacientes', { cuantos: $('#cuantos').value })).estado);
+}
+
+/* ── Pintado global ────────────────────────────────────────── */
+function pintar(e) {
+  E = e;
+
+  $('#brandSub').textContent = `${e.servicio} · corte ${e.fuente.fechaCorte}`;
+  const pill = $('#pillModo');
+  pill.className = 'pill ' + (e.modo === 'MOCK' ? 'mock' : 'claude');
+  pill.lastElementChild.textContent = e.modo === 'MOCK' ? 'MOCK · sin red' : 'CLAUDE · ' + e.modelo;
+
+  for (const p of PESTANAS) {
+    const b = $('#badge-' + p.id);
+    const v = p.badge ? p.badge(e) : null;
+    b.hidden = !v;
+    if (v) b.textContent = n(v);
+  }
+
+  pintarFlujo(e);
+  PESTANAS.find((p) => p.id === activa).render(e, $('#cont-' + activa));
+
+  $('#pie').innerHTML =
+    `Personas <b>100 % sintéticas</b>; distribuciones, volúmenes y medianas <b>oficiales</b>. ` +
+    `${esc(e.fuente.fuente)} — ${esc(e.fuente.organismo)}. ` +
+    `Sistemas: ${e.fuente.sistemas.map(esc).join(', ')}. ` +
+    `PDF <span class="mono">${esc(e.fuente.sha256Pdf.slice(0, 20))}…</span> · ` +
+    `<a href="${esc(e.fuente.url)}" target="_blank" rel="noopener">fuente oficial</a><br>` +
+    `Prototipo de laboratorio: sin autenticación de profesional ni TLS, auditoría en memoria. ` +
+    `No apto para producción ni para datos reales.`;
+}
+
+/* ── Arranque ──────────────────────────────────────────────── */
+$('#btnTema').onclick = () => {
+  const claro = document.documentElement.dataset.theme === 'light';
+  document.documentElement.dataset.theme = claro ? 'dark' : 'light';
+  try { localStorage.setItem('cupok-tema', claro ? 'dark' : 'light'); } catch {}
+};
+try {
+  const guardado = localStorage.getItem('cupok-tema');
+  if (guardado) document.documentElement.dataset.theme = guardado;
+} catch {}
+
+$('#btnLote').onclick = async (ev) => {
+  ev.target.disabled = true;
+  ev.target.textContent = 'Procesando…';
+  try { pintar(await api('/api/procesar-todo', {})); anunciar('Lote procesado'); }
+  finally { ev.target.disabled = false; ev.target.textContent = 'Procesar lote'; }
+};
+$('#btnReiniciar').onclick = async () => {
+  pintar(await api('/api/reiniciar', {}));
+  anunciar('Ronda reiniciada');
+};
+
+montarPestanas();
+api('/api/estado').then(pintar).catch((err) => {
+  $('#paneles').innerHTML = `<div class="card"><div class="in"><p class="t-error">
+    No se pudo contactar al servidor (${esc(err.message)}). Ejecuta <span class="mono">npm run panel</span>.
+  </p></div></div>`;
+});
 </script>
 </body>
 </html>

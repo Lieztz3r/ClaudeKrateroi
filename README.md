@@ -296,5 +296,21 @@ agentes con allowlist por agente, orquestador transaccional en SQLite con compue
 humana, auditoría append-only, auditoría de equidad, valorización económica con anclajes
 citados, modo debug acotado, dashboard web operativo, demo comparada y 37 pruebas.
 
+### Interfaz
+
+El panel tiene seis pestañas —Panorama, Operación, Equidad, Impacto, Auditoría y Debug—
+más una tira de recorrido que muestra en qué etapa del flujo está la ronda, con la
+compuerta humana marcada en otro color.
+
+El sistema de diseño reúne patrones de proyectos propios, **solo maquetación y tokens,
+sin logos ni imágenes**: la escala de color, radios, tipografía y el tema claro/oscuro de
+; el control segmentado y la nota de fuente junto al dato de
+; las secciones con  +  y el foco visible de .
+
+Cero recursos externos: ninguna fuente ni imagen se descarga, así que el panel se ve
+igual sin red — que es la razón de existir del modo MOCK. Agregar una pestaña es una
+entrada en el registro  y nada más; el tablist, los paneles, el  y la
+navegación por teclado se derivan de esa lista.
+
 **Pendiente:** la corrida nacional de la auditoría de equidad sobre los 29 Servicios de
 Salud, donde sí hay dispersión territorial suficiente.
