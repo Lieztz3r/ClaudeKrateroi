@@ -6,9 +6,15 @@ implementa, y por qué las piezas que se dejaron fuera se dejaron fuera.
 
 ## Alcance y límite de la búsqueda
 
-Se revisaron fuentes públicas de China, Japón y Alemania: normativa sanitaria,
-comunicados de comisiones de salud, especificaciones técnicas abiertas,
-documentación de producto y prensa especializada.
+Se revisaron fuentes públicas de China, Japón, Alemania, Reino Unido y Portugal:
+normativa sanitaria, comunicados de comisiones de salud, especificaciones
+técnicas abiertas, evaluaciones de servicios de salud, documentación de producto
+y prensa especializada.
+
+Los dos últimos países se incorporaron en una segunda vuelta, buscando
+específicamente lo que a los tres primeros les faltaba: **evidencia medida** de
+qué reduce la inasistencia, y **modelos de garantía de plazo** para atención no
+urgente.
 
 **No es demostrable que algo "no existe en Chile".** Puede haber pilotos
 internos, desarrollos hospitalarios no publicados o empresas en etapa privada.
@@ -196,6 +202,101 @@ a la vez, sin carrera.
 
 ---
 
+## Reino Unido
+
+Se incorporó en una segunda vuelta de la búsqueda, y aporta lo que a China,
+Japón y Alemania les faltaba: **evidencia medida de qué funciona y advertencia
+explícita de cómo se falsea el resultado**.
+
+### 9. Partial booking — no agendar con meses de anticipación
+
+Introducido por el Department of Health en 1999 en los *trusts* con esperas
+superiores a 13 semanas. La idea: en vez de asignar una fecha lejana el día del
+ingreso a la lista, se contacta al paciente **cuando el cupo está próximo** y se
+acuerda la fecha con él.
+
+El razonamiento es el mismo que sostiene este proyecto: una fecha asignada con
+cinco meses de anticipación se desactualiza sola. La vida del paciente cambia,
+el teléfono cambia, y la inasistencia que sigue no es negligencia — es la fecha
+que envejeció.
+
+**Se extrajo el principio.** Aquí el cupo se ofrece en el momento en que existe,
+a alguien que declaró disponibilidad, con una ventana corta de aceptación. La
+oferta nace y muere cerca de la atención.
+
+**Y se extrajo también el fracaso, que es la parte útil.** La literatura de
+evaluación es contundente: ningún *trust* lo implementó según la recomendación
+completa. Las piezas que se saltaron fueron siempre las mismas — las cartas
+recordatorias y las llamadas del personal administrativo, o sea **el trabajo
+humano**. Se quedaron con la parte barata del diseño y luego midieron que el
+diseño no rendía.
+
+La lección para un piloto chileno es directa: si el circuito se implementa sin
+la persona que llama, se está replicando el fracaso británico, no el diseño
+británico.
+
+### 10. Recordatorios, con la advertencia incluida
+
+El NHS reporta que el envío de recordatorios reduce inasistencias **hasta en un
+80 %**, con casos publicados: North Lincolnshire de 12,6 % a 1,2 %; Royal
+Orthopaedic Hospital 35 % de reducción (10,9 % → 7,1 %) en nueve semanas; Guy's
+y St Thomas' de 11,7 % a 10,4 % en seis meses. En 2021/22 la tasa nacional fue
+7,6 % sobre 103 millones de citas.
+
+Existe además evidencia experimental sobre **cómo redactar** el mensaje: dos
+ensayos controlados aleatorizados en pacientes ambulatorios del Reino Unido
+(N = 10.111 y N = 9.848, 2013–2014) compararon recordatorios que **declaran el
+costo de la hora perdida** contra el texto habitual. *(El tamaño del efecto no
+se pudo verificar contra el artículo original y por eso no se cita una cifra.)*
+
+**Extraído con un límite deliberado.** El recordatorio se usa; declarar el costo
+no. Un mensaje que le dice a una persona cuánto le cuesta al Estado su
+inasistencia funciona como culpa, y en una población que falta por transporte,
+cuidado de terceros o permiso laboral, la culpa no cambia la restricción.
+
+**Y la advertencia, que es lo más valioso de toda la búsqueda.** El propio NHS
+lo dice:
+
+> *"low DNA rates are not always indicative of an accessible service design –
+> for instance, if a service chooses to discharge patients most likely to DNA."*
+
+Una tasa de inasistencia que baja porque el servicio dio de alta a quienes más
+faltaban es una métrica que mejora mientras el sistema empeora. **En Chile ese
+mecanismo tiene nombre y código**: la causal de egreso 8, "Dos inasistencias".
+Está normada, es legítima, y aplicada sin vigilancia territorial produce
+exactamente lo que el NHS describe.
+
+Por eso el egreso por causal 8, desagregado por comuna y tramo FONASA, es una de
+las métricas obligatorias del piloto —ver
+[de-prototipo-a-piloto.md](de-prototipo-a-piloto.md)— y no un indicador de éxito.
+
+---
+
+## Portugal
+
+### 11. Tempos Máximos de Resposta Garantidos
+
+Portugal garantiza por norma un plazo máximo de respuesta para atención **no
+urgente**, revisado en abril de 2026 y adaptado al Sistema Nacional de Acesso a
+Consulta e Cirurgia (SINACC): 24 horas para consulta por enfermedad aguda en
+atención primaria, 30 días para cirugía prioritaria, 180 para cirugía normal, y
+24 horas para que atención primaria derive una sospecha oncológica o cardíaca. La
+fiscalización pasó a la dirección ejecutiva del SNS.
+
+**Por qué es el referente correcto para Chile.** El GES ya garantiza plazos, pero
+sólo para las patologías cubiertas. La consulta de especialidad no GES —que es
+justamente donde vive la lista de espera que este proyecto atiende— no tiene
+garantía de plazo. Portugal muestra un modelo donde la garantía es general y la
+fiscalización, centralizada.
+
+**No se extrajo ningún mecanismo, y es a propósito.** Una garantía de plazo se
+crea por ley, no por software. Lo que sí cambia es qué dato vale la pena exponer:
+un sistema que ya calcula días de espera por especialidad y establecimiento está
+produciendo, sin costo adicional, la medición que una garantía necesitaría para
+ser fiscalizable. Es una capacidad latente, no una funcionalidad ofrecida.
+
+---
+
 ## Resumen: pieza por pieza
 
 | Pieza | Origen | ¿Existe en Chile? | Dónde está aquí |
@@ -209,9 +310,13 @@ a la vez, sin carrera.
 | Aviso inmediato de hueco | 空き枠通知 (JP) | Sí, por WhatsApp en algunos recintos | webhook a n8n |
 | `Schedule` / `Slot` / `Appointment` | ISiK, gematik (DE) | No adoptado | `dominio/agenda.mjs` |
 | Urgencia que viaja con la derivación | TSVG / 116117 (DE) | Sí, priorización MINSAL | `prioridad` de entrada |
+| Oferta cercana a la atención | Partial booking (UK) | No encontrado | ventana de oferta |
+| Vigilar el egreso por inasistencia | NHS England (UK) | Causal 8, sin vigilancia | métrica de piloto |
+| Medición fiscalizable de plazos | TMRG / SINACC (PT) | Sólo GES | capacidad latente |
 | Orden por llegada | 候补挂号 / Doctolib | — | **descartado** |
 | Aviso simultáneo a 8 personas | Doctolib (DE) | — | **descartado** |
 | Tótem de autodiagnóstico | varios (CN) | — | **descartado** |
+| Declarar el costo de la inasistencia | ECA, NHS (UK) | — | **descartado** |
 
 ---
 
@@ -252,17 +357,19 @@ de prestaciones y códigos de establecimiento son chilenos y no alemanes.
 
 ## Lo que falta para un piloto
 
-En orden de dependencia, no de dificultad:
+Esta sección creció hasta merecer documento propio:
+**[de-prototipo-a-piloto.md](de-prototipo-a-piloto.md)**, que enumera seis
+bloqueadores con norma, responsable y orden de dependencia, y las seis métricas
+que un piloto tendría que medir.
 
-1. **Autenticación fuerte del profesional.** Hoy la identidad se declara, no se
-   verifica. La Ley 21.663 lo exige antes de cualquier dato real.
-2. **Persistencia y auditoría fuera de memoria.** Hoy la auditoría se pierde al
-   reiniciar. Un registro append-only que no sobrevive a un reinicio no es un
-   registro.
-3. **Consentimiento y revocación de la inscripción en cola.**
-4. **Traducción a FHIR usando ISiK como base**, con vocabularios chilenos.
-5. **Convenio con un prestador** que fije quién es responsable del tratamiento y
-   quién encargado, antes de que un solo dato real entre al sistema.
+Lo que corresponde dejar dicho aquí, porque nace de esta búsqueda:
+
+- **La traducción a FHIR usando ISiK como base es la contribución más
+  transferible del proyecto**, porque CL Core —la guía nacional— no define
+  `Appointment`, `Slot` ni `Schedule`. El hueco existe y está documentado.
+- **Implementar el circuito sin la persona que llama es replicar el fracaso
+  británico**, no el diseño británico.
+- **El egreso por causal 8 es métrica de vigilancia, no de éxito.**
 
 ---
 
@@ -287,5 +394,19 @@ En orden de dependencia, no de dificultad:
 - [Verbraucherzentrale · hora de especialista en 4 semanas y código de urgencia](https://www.verbraucherzentrale.de/wissen/gesundheit-pflege/aerztinnen-und-kliniken/termin-beim-facharzt-nach-4-wochen-so-vermittelt-sie-die-nummer-116-117-12494)
 - [Doctolib · funcionamiento de la lista de espera](https://doctolib.zendesk.com/hc/de/articles/210663826-Die-Warteliste-f%C3%BCr-Ihre-Patient-innen) — descartado, ver arriba
 
+**Reino Unido**
+- [NHS England · Reducing did not attends (DNAs) in outpatient services](https://www.england.nhs.uk/long-read/reducing-did-not-attends-dnas-in-outpatient-services/) — cifras nacionales, casos publicados y la advertencia sobre dar de alta a quien más falta
+- [Partial booking: is it flawed?](https://www.primescholars.com/articles/partial-booking-is-it-flawed-100257.html) — evaluación del programa de 1999 y de qué piezas se omitieron al implementarlo
+- [Stating appointment costs in SMS reminders reduces missed hospital appointments](https://researchportal.ukhsa.gov.uk/en/publications/stating-appointment-costs-in-sms-reminders-reduces-missed-hospita/) — dos ensayos controlados aleatorizados; mecanismo descartado, ver arriba
+
+**Portugal**
+- [SNS24 · Tempos Máximos de Resposta Garantidos](https://www.sns24.gov.pt/guia/direitos-e-deveres-do-utente/tempos-maximos-de-resposta-garantidos-tmrg-no-acesso-a-cuidados-de-saude-no-servico-nacional-de-saude/)
+- [ERS · TMRG, preguntas frecuentes](https://www.ers.pt/pt/utentes/perguntas-frequentes/faq/tempos-maximos-de-resposta-garantidos-tmrg)
+- [ECO · nuevos plazos máximos del SNS adaptados al SINACC (abril 2026)](https://eco.sapo.pt/2026/04/01/sns-tem-novos-tempos-maximos-de-resposta-para-consultas-e-cirurgias/)
+
 **Chile**
 - [Thomson Reuters · Ley 21.719 y la reconstrucción del derecho chileno de protección de datos](https://www.thomsonreuters.cl/es-cl/soluciones-juridicas/biblioteca-contenido-legal/ley-21719-y-la-reconstruccion-del-derecho-chileno-de-proteccion-de-datos-personales)
+- [Norma Técnica para el Registro de las Listas de Espera, v0.0.11 (SSMSO)](https://www.ssmso.cl/tmpArchivos/SIDRA/NORMA%20TECNICA%20RLE_v0.0.11.pdf) — campos del registro, `PrioridadDestino`, causales de egreso 0–17
+- [MINSAL · Repositorio Nacional de Listas de Espera](https://www.minsal.cl/rnle/)
+- [HL7 Chile · CL Core (FHIR R4)](https://hl7chile.cl/fhir/ig/clcore/) — no define `Appointment`, `Slot` ni `Schedule`
+- [MINSAL · Ley 21.668 de interoperabilidad de fichas clínicas](https://www.minsal.cl/ley-de-interoperabilidad-de-fichas-clinicas-fue-publicada-en-el-diario-oficial/)

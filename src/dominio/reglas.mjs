@@ -18,11 +18,47 @@ import { createHash } from 'node:crypto';
 
 import { franjaCompatible, FRANJAS } from './agenda.mjs';
 
-export const VERSION_ELEGIBILIDAD = 'elegibilidad-v1.3.0';
+export const VERSION_ELEGIBILIDAD = 'elegibilidad-v1.4.0';
 export const VERSION_ORDEN = 'orden-v1.1.0';
 
-/** Peso institucional de cada banda de prioridad. Lo define el prestador. */
-const RANGO_PRIORIDAD = Object.freeze({ URGENTE: 4, ALTA: 3, MEDIA: 2, BAJA: 1 });
+/**
+ * Peso institucional de cada banda de prioridad. Lo define el prestador.
+ *
+ * SIN_PRIORIDAD no es un relleno defensivo: es el valor que trae la mayoria de
+ * los registros reales. La norma tecnica del RNLE define `PrioridadDestino` con
+ * cuatro valores —0 Sin Prioridad, 1 Alta, 2 Media, 3 Baja— y la declara
+ * obligatoria en 1/2/3 solo al AGENDAR. Al ingresar, "el valor por defecto es
+ * 0". O sea: en una carga real desde el registro, el caso mas comun no trae
+ * banda, y ordenar como si siempre la trajera es ordenar sobre un supuesto que
+ * la propia norma contradice.
+ *
+ * Ver docs/de-prototipo-a-piloto.md para el mapeo completo contra la norma.
+ */
+const RANGO_PRIORIDAD = Object.freeze({ URGENTE: 4, ALTA: 3, MEDIA: 2, BAJA: 1, SIN_PRIORIDAD: 0 });
+
+/**
+ * Correspondencia con los codigos numericos del registro nacional.
+ *
+ * Se declara aqui, junto a la tabla de pesos, porque son dos mitades de la
+ * misma decision: si alguien agrega una banda, tiene que decir con que se
+ * corresponde en el registro, o el dia de la integracion no va a saberlo nadie.
+ * URGENTE no aparece: el registro no tiene esa banda, es una categoria interna
+ * del prestador que al exportar colapsa a 1 (Alta).
+ */
+export const PRIORIDAD_RNLE = Object.freeze({ 0: 'SIN_PRIORIDAD', 1: 'ALTA', 2: 'MEDIA', 3: 'BAJA' });
+
+/**
+ * Peso de una banda, o `null` si la banda no pertenece al vocabulario.
+ *
+ * Devolver `null` en vez de `undefined` es lo que impide el fallo real que esto
+ * corrige: `undefined - undefined` es NaN, un comparador que devuelve NaN se
+ * comporta como si dijera "son iguales", y el orden resultante deja de ser
+ * reproducible. En un sistema cuyo argumento entero es que el orden se puede
+ * auditar, un comparador que devuelve NaN no es un detalle.
+ */
+export function rangoDe(prioridad) {
+  return Object.hasOwn(RANGO_PRIORIDAD, prioridad) ? RANGO_PRIORIDAD[prioridad] : null;
+}
 
 export const ESTADO_ELEGIBILIDAD = Object.freeze({
   ELEGIBLE: 'ELEGIBLE',
@@ -161,6 +197,31 @@ export function evaluarElegibilidad(cupo, paciente, opciones = {}) {
     });
   }
 
+  // Prioridad no normada. No descarta —el paciente no tiene la culpa de como
+  // llego su interconsulta— pero tampoco se agenda a ciegas: pesa 0 en el orden
+  // y aparece en la bandeja para que alguien la clasifique.
+  if (rangoDe(paciente.prioridad) === null) {
+    pendientes.push({
+      codigo: 'PRIORIDAD_NO_NORMADA',
+      texto:
+        `La banda de prioridad "${paciente.prioridad}" no corresponde a ninguna de las del registro ` +
+        '(0 Sin Prioridad, 1 Alta, 2 Media, 3 Baja). Se ordena al final hasta que se clasifique.',
+    });
+  }
+
+  // El registro admite explicitamente llegar sin banda: es el valor por defecto
+  // al ingresar. No es un error de datos, pero si una decision pendiente, y la
+  // norma la exige resuelta (1, 2 o 3) justo en el momento de agendar — que es
+  // exactamente lo que este sistema esta a punto de hacer.
+  if (paciente.prioridad === 'SIN_PRIORIDAD') {
+    pendientes.push({
+      codigo: 'PRIORIDAD_PENDIENTE',
+      texto:
+        'La interconsulta ingreso sin prioridad de destino. La norma la exige asignada (Alta, Media o Baja) ' +
+        'al momento de agendar. Conserva su antiguedad.',
+    });
+  }
+
   motivos.push({
     codigo: 'ANTIGUEDAD',
     texto: `${paciente.diasEspera} dias acumulados en lista de espera.`,
@@ -188,7 +249,12 @@ export function evaluarElegibilidad(cupo, paciente, opciones = {}) {
  */
 export function ordenar(candidatos) {
   return [...candidatos].sort((a, b) => {
-    const porPrioridad = RANGO_PRIORIDAD[b.paciente.prioridad] - RANGO_PRIORIDAD[a.paciente.prioridad];
+    // Una banda fuera del vocabulario pesa 0, igual que "Sin Prioridad": queda
+    // detras de cualquier banda declarada, nunca delante. Lo que NO puede pasar
+    // es que se cuele como NaN y desordene el resto — el dato malo tiene que
+    // perjudicar solo a su propio registro. `evaluarElegibilidad` ademas lo
+    // marca como pendiente, asi que nadie lo agenda sin que una persona lo vea.
+    const porPrioridad = (rangoDe(b.paciente.prioridad) ?? 0) - (rangoDe(a.paciente.prioridad) ?? 0);
     if (porPrioridad !== 0) return porPrioridad;
 
     const porEspera = b.paciente.diasEspera - a.paciente.diasEspera;

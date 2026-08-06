@@ -20,6 +20,7 @@
 
 import { CONFIG, PROVEEDORES, validarConfiguracion, verificarConfiguracion } from './config.mjs';
 import { usoAcumulado } from './agentes/cliente.mjs';
+import { AGENTES, catalogoHerramientas } from './agentes/equipo.mjs';
 import * as sesion from './api/sesion.mjs';
 
 const C = {
@@ -83,11 +84,102 @@ if (CONFIG.proveedor !== 'anthropic') {
 const cupos = Math.max(1, Math.min(20, Number(arg('--cupos', 3))));
 const pacientes = Math.max(100, Math.min(3000, Number(arg('--pacientes', 900))));
 
+// -- Preflight de cache -------------------------------------------------------
+//
+// El minimo cacheable depende del modelo y NO es monotono entre generaciones:
+// 512 tokens en Opus 5, 1.024 en Sonnet 5, 4.096 en Haiku 4.5. Un prefijo por
+// debajo del umbral no cachea, y no hay error: el campo vuelve en cero.
+//
+// Como la postulacion pide una captura con tokens de cache, descubrirlo DESPUES
+// de gastar es descubrirlo tarde. Esto lo dice antes, midiendo el prefijo real
+// —`tools` + `system`, que es lo que entra al hash— de cada agente.
+async function preflightCache() {
+  if (CONFIG.proveedor !== 'anthropic') return null;
+
+  const { capacidadesDe } = await import('./agentes/proveedores/anthropic.mjs');
+  // Catalogo con implementaciones vacias: aqui solo se miden los esquemas.
+  const catalogo = catalogoHerramientas({});
+
+  return Object.entries(AGENTES)
+    .filter(([id]) => id !== 'supervisor')
+    .map(([id, agente]) => {
+      const esquemas = agente.herramientas.filter((h) => h in catalogo).map((h) => catalogo[h].esquema);
+
+      // Estimacion por caracteres, no una llamada a count_tokens: este preflight
+      // corre ANTES de decidir si se gasta, y no deberia gastar el mismo. El
+      // divisor es conservador para castellano con JSON; el veredicto solo
+      // importa cuando el margen es amplio, y se marca cuando no lo es.
+      const caracteres = agente.sistema.length + JSON.stringify(esquemas).length;
+      const tokens = Math.round(caracteres / 3.4);
+      const modelo = CONFIG.modeloDe(id);
+      const minimo = capacidadesDe(modelo).minimoCache;
+
+      return { id, modelo, tokens, minimo, cachea: tokens >= minimo, margen: tokens / minimo };
+    });
+}
+
+const cache = await preflightCache();
+
 console.log(`  Proveedor  ${C.verde(modo.modo)}`);
 console.log(`  Modelo     ${C.neg(CONFIG.modelo)}`);
+if (Object.keys(CONFIG.modelosPorAgente).length > 0) {
+  console.log(`  Por agente ${C.neg(JSON.stringify(CONFIG.modelosPorAgente))}`);
+}
 console.log(`  Fecha      ${C.neg(new Date().toLocaleString('es-CL', { timeZone: 'America/Santiago' }))} (America/Santiago)`);
 console.log(`  Cupos      ${cupos} · cohorte de ${num(pacientes)} interconsultas sinteticas`);
-console.log(C.gris(`\n  Esto gasta tokens. Ctrl+C ahora si no era la intencion.\n`));
+
+// -- Veredicto del cache, ANTES de gastar -------------------------------------
+
+if (cache) {
+  const cachean = cache.filter((a) => a.cachea);
+  console.log(C.neg(`\n  PROMPT CACHING · prefijo (tools + system) contra el minimo del modelo`));
+  console.log(C.gris(`  ${LINEA}`));
+
+  for (const a of cache) {
+    const marca = a.cachea ? C.verde('si') : C.rojo('NO');
+    const ajustado = a.cachea && a.margen < 1.25 ? C.ambar('  (margen estrecho)') : '';
+    console.log(
+      `  ${a.id.padEnd(16)} ${a.modelo.padEnd(20)} ~${String(a.tokens).padStart(5)} tok  ` +
+        `min ${String(a.minimo).padStart(5)}  cachea: ${marca}${ajustado}`,
+    );
+  }
+
+  if (cachean.length === 0) {
+    console.log(`
+  ${C.rojo('NINGUN agente va a cachear con esta configuracion.')}
+
+  La captura de la consola mostrara cero tokens de cache. No es un error del
+  sistema: el prefijo no alcanza el minimo del modelo y la API sencillamente no
+  cachea. Si vas a declarar Prompt Caching como herramienta usada, esta corrida
+  no lo demuestra.
+
+  ${C.neg('La solucion no es cambiar todo el sistema de modelo.')} Basta mover el agente
+  que mas corre a uno con umbral mas bajo:
+
+      ${C.neg('CLAUDE_MODELO_POR_AGENTE={"emparejamiento":"claude-sonnet-5"}')}
+
+  Sonnet 5 cachea desde 1.024 tokens y ademas acepta effort y pensamiento
+  adaptativo. El resto de los agentes se queda en Haiku.
+`);
+  } else if (cachean.length < cache.length) {
+    console.log(
+      C.gris(
+        `\n  ${cachean.length} de ${cache.length} agentes van a cachear. Los que no, apareceran en cero` +
+          '\n  y eso es correcto: su prefijo no alcanza el minimo de su modelo.\n',
+      ),
+    );
+  } else {
+    console.log(C.verde(`\n  Los ${cache.length} agentes cachean con esta configuracion.\n`));
+  }
+
+  console.log(
+    C.gris('  Los tokens son una estimacion por caracteres, no una medicion: este preflight\n') +
+      C.gris('  corre antes de decidir si se gasta y no deberia gastar el mismo. El numero que\n') +
+      C.gris('  manda es el `cacheLectura` del informe de mas abajo.\n'),
+  );
+}
+
+console.log(C.gris(`  Esto gasta tokens. Ctrl+C ahora si no era la intencion.\n`));
 
 // -- La corrida ---------------------------------------------------------------
 

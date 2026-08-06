@@ -144,6 +144,43 @@ const claveActiva = (env[definicion.variableClave] ?? '').trim();
 const modeloActivo = (env[definicion.variableModelo] ?? definicion.modeloPorDefecto).trim();
 const urlActiva = (env[definicion.variableUrl] ?? definicion.urlPorDefecto).trim();
 
+/**
+ * Modelo por agente.
+ *
+ * Los cinco agentes no hacen el mismo trabajo. `barreras` convierte una frase
+ * en estructura; `emparejamiento` reune evidencia de cinco herramientas y
+ * redacta una justificacion que una persona va a leer antes de autorizar. Un
+ * solo modelo para ambos obliga a elegir entre pagar de mas por el primero o
+ * quedarse corto en el segundo.
+ *
+ * Hay ademas una consecuencia que no se ve hasta que se mide: el minimo
+ * cacheable depende del modelo y NO es monotono entre generaciones —512 tokens
+ * en Opus 5, 1.024 en Sonnet 5, 4.096 en Haiku 4.5—. Un agente cuyo prefijo
+ * (`tools` + `system`) queda bajo el umbral de su modelo no cachea, sin error y
+ * sin aviso. Poder mover un solo agente de modelo es lo que permite recuperar
+ * el cache donde importa sin pagar el modelo caro en todos.
+ *
+ * Formato: JSON de agente a modelo. Lo que no se declare usa `CLAUDE_MODEL`.
+ *   CLAUDE_MODELO_POR_AGENTE={"emparejamiento":"claude-sonnet-5"}
+ */
+function leerModelosPorAgente() {
+  const bruto = env.CLAUDE_MODELO_POR_AGENTE;
+  if (!bruto?.trim()) return {};
+  try {
+    const p = JSON.parse(bruto);
+    if (!p || typeof p !== 'object' || Array.isArray(p)) return {};
+    return Object.fromEntries(
+      Object.entries(p)
+        .filter(([, m]) => typeof m === 'string' && m.trim())
+        .map(([a, m]) => [a, m.trim()]),
+    );
+  } catch {
+    return {}; // La validacion de arranque lo reporta como error.
+  }
+}
+
+const modelosPorAgente = Object.freeze(leerModelosPorAgente());
+
 export const CONFIG = Object.freeze({
   // -- Proveedor del modelo -------------------------------------------------
   //
@@ -160,6 +197,15 @@ export const CONFIG = Object.freeze({
   /** Etiqueta del modo de operacion: MOCK, OLLAMA o ANTHROPIC. */
   modo: env.MODO_MOCK === 'true' || !claveActiva ? 'MOCK' : definicion.nombre,
   modelo: modeloActivo,
+  modelosPorAgente,
+
+  /**
+   * Modelo que atiende a un agente concreto. La auditoria registra el que
+   * efectivamente respondio, asi que una mezcla de modelos sigue siendo
+   * demostrable despues.
+   */
+  modeloDe: (agenteId) => modelosPorAgente[agenteId] ?? modeloActivo,
+
   apiKey: claveActiva,
   urlApi: urlActiva,
   modoMock: env.MODO_MOCK === 'true' || !claveActiva,
@@ -302,6 +348,26 @@ export function validarConfiguracion() {
 
   if (env.PROVEEDOR && !(env.PROVEEDOR.trim().toLowerCase() in PROVEEDORES)) {
     errores.push(`PROVEEDOR invalido: "${env.PROVEEDOR}". Valores: ${Object.keys(PROVEEDORES).join(', ')}.`);
+  }
+
+  if (env.CLAUDE_MODELO_POR_AGENTE?.trim()) {
+    try {
+      const p = JSON.parse(env.CLAUDE_MODELO_POR_AGENTE);
+      if (!p || typeof p !== 'object' || Array.isArray(p)) {
+        errores.push('CLAUDE_MODELO_POR_AGENTE debe ser un objeto JSON de agente a modelo.');
+      } else {
+        const conocidos = new Set(['supervisor', 'capacidad', 'emparejamiento', 'barreras', 'preconsulta', 'equidad']);
+        for (const agente of Object.keys(p)) {
+          // Un id mal escrito no falla: simplemente no se aplica nunca, y el
+          // agente sigue con el modelo por defecto sin que nadie lo note.
+          if (!conocidos.has(agente)) {
+            errores.push(`CLAUDE_MODELO_POR_AGENTE nombra un agente inexistente: "${agente}". Agentes: ${[...conocidos].join(', ')}.`);
+          }
+        }
+      }
+    } catch {
+      errores.push('CLAUDE_MODELO_POR_AGENTE no es JSON valido. Formato: {"emparejamiento":"claude-sonnet-5"}');
+    }
   }
 
   if (!PENSAMIENTOS.has(CONFIG.pensar)) {

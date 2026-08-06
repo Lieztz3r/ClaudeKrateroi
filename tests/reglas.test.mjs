@@ -16,6 +16,8 @@ import {
   ordenar,
   pasaporte,
   huellaCandidato,
+  rangoDe,
+  PRIORIDAD_RNLE,
   ESTADO_ELEGIBILIDAD,
 } from '../src/dominio/reglas.mjs';
 
@@ -148,4 +150,56 @@ test('sin contacto verificado el pasaporte bloquea', () => {
 
 test('con antecedentes incompletos el pasaporte avisa pero no bloquea', () => {
   assert.equal(pasaporte(base({ datasetCompleto: false })).estado, 'PREPARADO_CON_PENDIENTES');
+});
+
+// -- Prioridad contra la norma del registro nacional --------------------------
+//
+// La norma tecnica del RNLE define PrioridadDestino con cuatro valores y declara
+// que al INGRESAR el valor por defecto es 0 ("Sin Prioridad"). O sea: en una
+// carga real, el caso mas frecuente llega sin banda. Estas pruebas fijan que el
+// sistema lo trate como lo que es —un dato pendiente— y no como un accidente.
+
+test('el vocabulario de prioridad cubre los cuatro valores del registro', () => {
+  for (const banda of Object.values(PRIORIDAD_RNLE)) {
+    assert.notEqual(rangoDe(banda), null, `la banda ${banda} del registro no tiene peso asignado`);
+  }
+  assert.equal(rangoDe('SIN_PRIORIDAD'), 0, 'Sin Prioridad pesa 0, detras de cualquier banda declarada');
+});
+
+test('una banda fuera del vocabulario no rompe el orden', () => {
+  // El fallo que esto corrige: `undefined - undefined` es NaN, un comparador que
+  // devuelve NaN se comporta como "son iguales" y el orden deja de ser
+  // reproducible. Un dato malo puede perjudicar a su propio registro; no puede
+  // desordenar los demas.
+  const candidatos = [
+    { paciente: { id: 'P-mala', prioridad: 'PRIORITARIO_AAA', diasEspera: 900 } },
+    { paciente: { id: 'P-baja', prioridad: 'BAJA', diasEspera: 10 } },
+    { paciente: { id: 'P-alta', prioridad: 'ALTA', diasEspera: 10 } },
+  ];
+
+  const orden = ordenar(candidatos).map((c) => c.paciente.id);
+  assert.deepEqual(orden, ['P-alta', 'P-baja', 'P-mala'], 'la banda desconocida va al final, no al medio ni al azar');
+
+  // Reproducible: el mismo conjunto en otro orden de entrada da el mismo
+  // resultado. Con el comparador roto esto no se sostenia.
+  const revuelto = ordenar([candidatos[2], candidatos[0], candidatos[1]]).map((c) => c.paciente.id);
+  assert.deepEqual(revuelto, orden, 'el orden tiene que depender de los datos, no del orden de llegada');
+});
+
+test('llegar sin prioridad no descarta, pero deja pendiente', () => {
+  const r = evaluarElegibilidad(CUPO, base({ prioridad: 'SIN_PRIORIDAD' }));
+
+  assert.equal(r.estado, ESTADO_ELEGIBILIDAD.REVISION_REQUERIDA);
+  assert.ok(
+    r.pendientes.some((p) => p.codigo === 'PRIORIDAD_PENDIENTE'),
+    'la norma exige la prioridad asignada al agendar, que es justo lo que se esta por hacer',
+  );
+  assert.equal(r.motivos.length > 0, true, 'sigue siendo candidato: conserva su antiguedad');
+});
+
+test('una banda no normada se marca para que alguien la clasifique', () => {
+  const r = evaluarElegibilidad(CUPO, base({ prioridad: 'URGENTISIMO' }));
+
+  assert.equal(r.estado, ESTADO_ELEGIBILIDAD.REVISION_REQUERIDA);
+  assert.ok(r.pendientes.some((p) => p.codigo === 'PRIORIDAD_NO_NORMADA'));
 });

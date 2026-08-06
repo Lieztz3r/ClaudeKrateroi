@@ -164,10 +164,14 @@ function traducirError(error, agente) {
 export async function conversar({ sistema, transcripcion, herramientas, agente }) {
   const cliente = await sdk();
 
-  const puede = capacidadesDe(CONFIG.modelo);
+  // El modelo puede variar por agente: uno barato para las tareas simples y
+  // otro mas capaz donde la explicacion la va a leer una persona antes de
+  // autorizar. La forma de la peticion se adapta al modelo que toque.
+  const modelo = CONFIG.modeloDe(agente);
+  const puede = capacidadesDe(modelo);
 
   const peticion = {
-    model: CONFIG.modelo,
+    model: modelo,
     max_tokens: CONFIG.maxTokensSalida,
     // El prompt de sistema es identico en todos los turnos de un agente: se
     // marca para cache y deja de facturarse a precio completo en cada paso.

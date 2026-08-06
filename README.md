@@ -98,8 +98,15 @@ para el siguiente bloque de su franja.
 
 El modelo de datos mapea uno a uno contra `Schedule` / `Slot` / `Appointment` de
 **ISiK Terminplanung** (gematik, Apache 2.0), para que migrar a FHIR sea traducción y
-no rediseño. De dónde viene cada pieza:
+no rediseño. Eso importa más de lo que parece: **CL Core, la guía nacional chilena de
+interoperabilidad, no define ninguno de esos tres perfiles**. Perfilarlos a partir de
+ISiK, con RUN, código DEIS y las especialidades de la norma 118, es la contribución de
+este proyecto que sobrevive aunque el prototipo no prospere.
+
+De dónde viene cada pieza:
 [`docs/referentes-internacionales.md`](docs/referentes-internacionales.md).
+Qué falta para un piloto real, con norma y responsable:
+[`docs/de-prototipo-a-piloto.md`](docs/de-prototipo-a-piloto.md).
 
 ### Por qué se necesita un modelo de lenguaje
 
@@ -571,7 +578,9 @@ src/api/             servidor sin dependencias + sesión interactiva del panel
   ├ bandejas.mjs     reparto por Servicio y carga, reserva y escalamiento
   └ eventos.mjs      bus SSE al panel + empujón minimizado a n8n
 src/debug.mjs        parámetros acotados del modo debug
-docs/                referentes internacionales: qué se extrajo y qué se descartó
+docs/
+  ├ referentes-internacionales.md   qué se extrajo de CN/JP/DE/UK/PT y qué se descartó
+  └ de-prototipo-a-piloto.md        los seis bloqueadores, con norma y responsable
 n8n/                 vigía + un flujo por agente + orquestador (7 importables)
   └ agentes/         capacidad, emparejamiento, barreras, preconsulta, equidad
 web/                 panel sin build: 1 CSS + módulos ES, cero recursos externos

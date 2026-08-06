@@ -46,6 +46,9 @@ process.env.ANTHROPIC_API_KEY = 'sk-ant-clave-sintetica-de-prueba';
 process.env.ANTHROPIC_BASE_URL = `http://127.0.0.1:${falso.address().port}`;
 process.env.MODO_MOCK = 'false';
 process.env.ARCHIVO_ENV = 'no-existe.env';
+// Un agente en otro modelo: es la receta que recupera el prompt caching sin
+// pagar el modelo caro en los cinco.
+process.env.CLAUDE_MODELO_POR_AGENTE = '{"emparejamiento":"claude-sonnet-5"}';
 
 const { CONFIG } = await import('../src/config.mjs');
 const { capacidadesDe } = await import('../src/agentes/proveedores/anthropic.mjs');
@@ -121,4 +124,41 @@ test('la allowlist del agente llega intacta al modelo', async () => {
   const p = await peticionDe('capacidad');
   const nombres = p.tools.map((t) => t.name).sort();
   assert.deepEqual(nombres, ['clasificar_cupo', 'obtener_cupo', 'publicar_en_bolsa']);
+});
+
+// -- Modelo por agente --------------------------------------------------------
+
+test('cada agente sale con el modelo que le corresponde', async () => {
+  assert.equal(CONFIG.modeloDe('capacidad'), 'claude-haiku-4-5', 'sin override usa el modelo global');
+  assert.equal(CONFIG.modeloDe('emparejamiento'), 'claude-sonnet-5', 'el override manda');
+});
+
+test('la forma de la peticion se adapta al modelo DEL AGENTE, no al global', async () => {
+  // Este es el punto: dos agentes de la misma corrida reciben peticiones con
+  // forma distinta porque corren en modelos con capacidades distintas. Mandar
+  // la misma forma a los dos rompe uno de ellos con 400.
+  const haiku = await peticionDe('capacidad');
+  assert.equal(haiku.model, 'claude-haiku-4-5');
+  assert.ok(!('output_config' in haiku), 'Haiku rechaza effort');
+  assert.ok(!('thinking' in haiku), 'Haiku no tiene pensamiento adaptativo');
+
+  const sonnet = await peticionDe('emparejamiento');
+  assert.equal(sonnet.model, 'claude-sonnet-5');
+  assert.deepEqual(sonnet.thinking, { type: 'adaptive' }, 'Sonnet 5 si lo soporta');
+  assert.equal(sonnet.output_config.effort, CONFIG.esfuerzo);
+});
+
+test('el prefijo del emparejamiento supera el minimo cacheable de su modelo', async () => {
+  // La razon de existir del override. Si esta relacion se invierte —porque
+  // alguien acorta el prompt o cambia el modelo— el cache deja de activarse sin
+  // ningun error, y la captura de la consola sale en cero.
+  const { AGENTES, catalogoHerramientas } = await import('../src/agentes/equipo.mjs');
+  const catalogo = catalogoHerramientas({});
+  const agente = AGENTES.emparejamiento;
+  const esquemas = agente.herramientas.filter((h) => h in catalogo).map((h) => catalogo[h].esquema);
+
+  const tokens = Math.round((agente.sistema.length + JSON.stringify(esquemas).length) / 3.4);
+  const minimo = capacidadesDe(CONFIG.modeloDe('emparejamiento')).minimoCache;
+
+  assert.ok(tokens >= minimo, `el prefijo del emparejamiento (~${tokens} tok) no alcanza el minimo de ${minimo}`);
 });

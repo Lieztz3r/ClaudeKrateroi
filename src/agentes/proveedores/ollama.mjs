@@ -119,7 +119,7 @@ function argumentos(bruto) {
  */
 export async function conversar({ sistema, transcripcion, herramientas, agente }) {
   const cuerpo = {
-    model: CONFIG.modelo,
+    model: CONFIG.modeloDe(agente),
     messages: traducirMensajes(sistema, transcripcion),
     tools: herramientas.map(traducirHerramienta),
     stream: false,
@@ -182,7 +182,7 @@ export async function conversar({ sistema, transcripcion, herramientas, agente }
     // Se normaliza a los mismos valores que usa el resto del sistema para que
     // `equipo.mjs` no tenga que saber de que proveedor viene la respuesta.
     razonFin: llamadas.length > 0 ? 'tool_use' : datos.done_reason === 'length' ? 'max_tokens' : 'end_turn',
-    modelo: datos.model ?? CONFIG.modelo,
+    modelo: datos.model ?? CONFIG.modeloDe(agente),
     uso: {
       entrada: datos.prompt_eval_count ?? 0,
       salida: datos.eval_count ?? 0,
