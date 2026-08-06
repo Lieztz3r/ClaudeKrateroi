@@ -25,13 +25,22 @@
 import { param } from '../debug.mjs';
 import { panorama, repartir } from './bandejas.mjs';
 
-/** Severidad, para que el flujo de n8n pueda enrutar sin interpretar texto. */
+/**
+ * Severidad, para que el flujo de n8n pueda enrutar sin interpretar texto.
+ *
+ * El orden de declaracion ES el orden de atencion, de mas grave a menos. No hay
+ * una segunda tabla con los pesos: una copia puede quedar desactualizada
+ * respecto de esta y nadie se entera hasta que los tickets salen desordenados.
+ */
 export const SEVERIDAD = Object.freeze({
   CRITICO: 'CRITICO',
   ALTO: 'ALTO',
   MEDIO: 'MEDIO',
   INFO: 'INFO',
 });
+
+/** Peso de cada severidad, derivado de la declaracion de arriba. */
+const RANGO_SEVERIDAD = Object.freeze(Object.fromEntries(Object.keys(SEVERIDAD).map((s, i) => [s, i])));
 
 /**
  * Deriva la lista de tickets desde una fotografia del estado.
@@ -141,8 +150,12 @@ export function tickets(estado, equidad = null) {
     });
   }
 
-  const orden = { CRITICO: 0, ALTO: 1, MEDIO: 2, INFO: 3 };
-  t.sort((a, b) => orden[a.severidad] - orden[b.severidad]);
+  // Una severidad fuera de la tabla iria al final, nunca al medio: si se colara
+  // como NaN el comparador diria "son iguales" y desordenaria tambien a los
+  // demas tickets. Un ticket mal formado puede perderse su lugar; no puede
+  // arrastrar a los criticos con el.
+  const rango = (s) => RANGO_SEVERIDAD[s] ?? Number.MAX_SAFE_INTEGER;
+  t.sort((a, b) => rango(a.severidad) - rango(b.severidad));
 
   // Reparto. Cada ticket sale con id estable, dueño, reserva y antiguedad. El
   // id estable es lo que permite que n8n deduplique en vez de avisar cinco

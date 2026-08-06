@@ -163,6 +163,27 @@ const urlActiva = (env[definicion.variableUrl] ?? definicion.urlPorDefecto).trim
  * Formato: JSON de agente a modelo. Lo que no se declare usa `CLAUDE_MODEL`.
  *   CLAUDE_MODELO_POR_AGENTE={"emparejamiento":"claude-sonnet-5"}
  */
+
+/**
+ * Ids del equipo de agentes.
+ *
+ * Es una copia de las claves de `AGENTES` (src/agentes/equipo.mjs), y esta aqui
+ * y no importada porque `equipo.mjs` importa CONFIG de este archivo: importar
+ * de vuelta cerraria el ciclo y romperia el arranque.
+ *
+ * Una copia que puede divergir en silencio es exactamente el tipo de defecto
+ * que este proyecto se toma en serio, asi que la vigila una prueba que falla en
+ * cuanto las dos listas dejen de coincidir.
+ */
+export const AGENTES_CONOCIDOS = Object.freeze([
+  'supervisor',
+  'capacidad',
+  'emparejamiento',
+  'barreras',
+  'preconsulta',
+  'equidad',
+]);
+
 function leerModelosPorAgente() {
   const bruto = env.CLAUDE_MODELO_POR_AGENTE;
   if (!bruto?.trim()) return {};
@@ -356,7 +377,12 @@ export function validarConfiguracion() {
       if (!p || typeof p !== 'object' || Array.isArray(p)) {
         errores.push('CLAUDE_MODELO_POR_AGENTE debe ser un objeto JSON de agente a modelo.');
       } else {
-        const conocidos = new Set(['supervisor', 'capacidad', 'emparejamiento', 'barreras', 'preconsulta', 'equidad']);
+        // Copia deliberada de las claves de AGENTES (src/agentes/equipo.mjs).
+        // No se importa de alla porque `equipo.mjs` importa CONFIG de aqui, y
+        // el ciclo romperia el arranque. La copia la vigila una prueba —
+        // "los agentes que valida la configuracion son los que existen" en
+        // tests/proveedores.test.mjs— que falla en cuanto las dos diverjan.
+        const conocidos = new Set(AGENTES_CONOCIDOS);
         for (const agente of Object.keys(p)) {
           // Un id mal escrito no falla: simplemente no se aplica nunca, y el
           // agente sigue con el modelo por defecto sin que nadie lo note.

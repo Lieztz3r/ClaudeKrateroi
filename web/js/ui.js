@@ -182,3 +182,54 @@ export function activarTablas(raiz) {
     };
   }
 }
+
+/**
+ * Recurso remoto que sobrevive al repintado del panel.
+ *
+ * El panel repinta entero cada vez que el servidor emite un evento: `pintar()`
+ * vacia `#principal` y vuelve a llamar al `render` de la vista activa. Una vista
+ * que pide sus datos dentro de `render` queda entonces atrapada en un ciclo —
+ * se borra, muestra "cargando", y cuando la respuesta llega ya viene el
+ * siguiente evento. Durante una ronda del agente eso es un parpadeo continuo y
+ * una peticion redundante por evento.
+ *
+ * El arreglo es guardar el ultimo valor FUERA del DOM. La vista se repinta al
+ * instante con lo que ya tenia y la peticion nueva solo reemplaza el contenido
+ * cuando llega. Es el mismo problema que tuvo la vista de Equidad, cuyo
+ * resultado vivia unicamente en el DOM y desaparecia en el primer repintado.
+ *
+ * Ademas resuelve la carrera: si dos peticiones se solapan, la que responde
+ * tarde se descarta aunque conteste ultima. Sin esto, la respuesta lenta de una
+ * consulta vieja puede sobrescribir a la rapida de la consulta actual, y la
+ * vista termina mostrando el resultado de un filtro que ya nadie tiene puesto.
+ *
+ * @param {(...args: any[]) => Promise<any>} cargador
+ */
+export function recurso(cargador) {
+  let valor = null;
+  let generacion = 0;
+
+  return {
+    /** Lo ultimo que se cargo con exito, o `null` si nunca hubo nada. */
+    get valor() {
+      return valor;
+    },
+
+    /** `true` si ya hay algo que pintar sin esperar a la red. */
+    get listo() {
+      return valor !== null;
+    },
+
+    /**
+     * Pide de nuevo. Devuelve el valor si esta peticion sigue siendo la vigente,
+     * o `null` si otra la adelanto — en ese caso quien llama no debe pintar.
+     */
+    async refrescar(...args) {
+      const mia = ++generacion;
+      const nuevo = await cargador(...args);
+      if (mia !== generacion) return null;
+      valor = nuevo;
+      return valor;
+    },
+  };
+}

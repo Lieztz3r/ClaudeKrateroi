@@ -18,8 +18,18 @@ import { createHash } from 'node:crypto';
 
 import { franjaCompatible, FRANJAS } from './agenda.mjs';
 
+/**
+ * Version de cada regla. No son adorno: entran al hash de `huellaCandidato`, o
+ * sea que una autorizacion firmada bajo una version deja de validar cuando la
+ * regla cambia. Eso es deliberado — aprobar bajo un criterio y ejecutar bajo
+ * otro es exactamente lo que la compuerta existe para impedir.
+ *
+ * Regla practica: si cambia QUIEN es elegible, sube la primera. Si cambia EN
+ * QUE ORDEN, sube la segunda. Cambiar el comportamiento sin subir la version
+ * deja al registro de auditoria afirmando algo falso.
+ */
 export const VERSION_ELEGIBILIDAD = 'elegibilidad-v1.4.0';
-export const VERSION_ORDEN = 'orden-v1.1.0';
+export const VERSION_ORDEN = 'orden-v1.2.0';
 
 /**
  * Peso institucional de cada banda de prioridad. Lo define el prestador.

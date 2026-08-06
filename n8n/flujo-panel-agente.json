@@ -1,0 +1,173 @@
+{
+  "id": "panelagente0001",
+  "name": "Panel · llamar agente del dashboard",
+  "description": null,
+  "active": false,
+  "isArchived": false,
+  "nodes": [
+    {
+      "parameters": {
+        "inputSource": "workflowInputs",
+        "workflowInputs": {
+          "values": [
+            {
+              "name": "agente",
+              "type": "string"
+            },
+            {
+              "name": "objetivo",
+              "type": "string"
+            },
+            {
+              "name": "textoPaciente",
+              "type": "string"
+            },
+            {
+              "name": "cupoId",
+              "type": "string"
+            },
+            {
+              "name": "pacienteId",
+              "type": "string"
+            },
+            {
+              "name": "especialidad",
+              "type": "string"
+            }
+          ]
+        }
+      },
+      "id": "d1000000-0000-4000-8000-000000000001",
+      "name": "Llamado por una herramienta",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ],
+      "notes": "Sub-flujo compartido por las tres herramientas del asistente de WhatsApp."
+    },
+    {
+      "parameters": {
+        "jsCode": "// El panel valida el contexto contra una lista blanca de cuatro campos, asi\n// que aqui solo se limpian los vacios: mandar claves con cadena vacia haria\n// que el modo MOCK crea tener un cupo o un paciente que nadie indico.\nconst e = $input.first().json;\nconst ctx = {};\nfor (const k of ['textoPaciente', 'cupoId', 'pacienteId', 'especialidad']) {\n  const v = String(e[k] ?? '').trim();\n  if (v) ctx[k] = v.slice(0, 500);\n}\nreturn [{ json: {\n  agente: String(e.agente ?? '').trim(),\n  objetivo: String(e.objetivo ?? '').trim(),\n  contexto: ctx,\n} }];"
+      },
+      "id": "d1000000-0000-4000-8000-000000000002",
+      "name": "Armar el encargo",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:8080/api/agente",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json) }}",
+        "options": {
+          "timeout": 90000,
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          }
+        }
+      },
+      "id": "d1000000-0000-4000-8000-000000000003",
+      "name": "Panel del dashboard",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        440,
+        0
+      ],
+      "notes": "neverError: un 4xx del panel tiene que volver como texto al agente, no tumbar el flujo."
+    },
+    {
+      "parameters": {
+        "jsCode": "// Lo que devuelve el panel es una traza completa; al modelo le basta el\n// resultado y el texto. Recortar aqui evita gastar contexto en JSON que no\n// cambia lo que el asistente le va a decir a la persona.\nconst r = $input.first().json ?? {};\nif (r.error) return [{ json: { ok: false, detalle: String(r.mensaje ?? r.error).slice(0, 300) } }];\nreturn [{ json: {\n  ok: true,\n  estado: r.estado ?? null,\n  texto: String(r.texto ?? '').slice(0, 900),\n  lectura: r.lectura ?? null,\n  preconsulta: r.preconsulta ?? null,\n} }];"
+      },
+      "id": "d1000000-0000-4000-8000-000000000004",
+      "name": "Resumir para el modelo",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        660,
+        0
+      ]
+    }
+  ],
+  "connections": {
+    "Llamado por una herramienta": {
+      "main": [
+        [
+          {
+            "node": "Armar el encargo",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Armar el encargo": {
+      "main": [
+        [
+          {
+            "node": "Panel del dashboard",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Panel del dashboard": {
+      "main": [
+        [
+          {
+            "node": "Resumir para el modelo",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "America/Santiago"
+  },
+  "staticData": null,
+  "nodeGroups": [],
+  "activeVersionId": "71426131-dffd-4eca-917b-2865ce5330dc",
+  "versionCounter": 1,
+  "triggerCount": 0,
+  "sourceWorkflowId": null,
+  "tags": [],
+  "shared": [
+    {
+      "updatedAt": "2026-08-06T17:43:51.179Z",
+      "createdAt": "2026-08-06T17:43:51.179Z",
+      "role": "workflow:owner",
+      "workflowId": "panelagente0001",
+      "projectId": "LMWqOLIege59cOjo",
+      "project": {
+        "updatedAt": "2026-07-24T03:25:07.231Z",
+        "createdAt": "2026-07-24T03:15:29.876Z",
+        "id": "LMWqOLIege59cOjo",
+        "name": "Liez Kale <theliezmn@gmail.com>",
+        "type": "personal",
+        "icon": null,
+        "description": null,
+        "customTelemetryTags": [],
+        "creatorId": "67bdd676-84ff-4065-ab0e-a4c678fc9720"
+      }
+    }
+  ],
+  "versionMetadata": {
+    "name": null,
+    "description": null
+  }
+}

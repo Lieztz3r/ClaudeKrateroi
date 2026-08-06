@@ -12,7 +12,17 @@
  */
 
 import { api, funcionarioActivo } from '../api.js';
-import { $, $$, anunciar, aviso, badge, card, esc, icono, kpi, n, vacio } from '../ui.js';
+import { $, $$, anunciar, aviso, badge, card, esc, icono, kpi, n, recurso, vacio } from '../ui.js';
+
+/**
+ * La vigilancia, guardada fuera del DOM.
+ *
+ * Es la vista desde la que se opera, y la que mas sufria el repintado: cada
+ * evento del servidor la devolvia a "Consultando la vigilancia…" y disparaba
+ * otra peticion. Durante una ronda del agente eso es un parpadeo constante
+ * justo encima de los tickets que alguien esta leyendo.
+ */
+const vigilancia = recurso(() => api('/api/vigilancia'));
 
 const TONO = { CRITICO: 'destructive', ALTO: 'warning', MEDIO: 'secondary', INFO: 'outline' };
 
@@ -36,10 +46,17 @@ export async function render(e, c, ctx) {
         </div>
         <button type="button" class="btn btn-outline btn-sm" id="btnRefrescar">${icono('pulso')} Actualizar</button>
       </header>
-      <div id="contenidoBandeja"><p class="vacio">Consultando la vigilancia…</p></div>
+      <div id="contenidoBandeja">
+        ${vigilancia.listo ? '' : '<p class="vacio">Consultando la vigilancia…</p>'}
+      </div>
     </div>`;
 
   $('#btnRefrescar').onclick = () => render(e, c, ctx);
+
+  // Lo ya conocido se pinta al instante; la consulta nueva lo reemplaza cuando
+  // llega. Quien esta leyendo un ticket no lo pierde de vista a media lectura.
+  if (vigilancia.listo) pintar(vigilancia.valor, e, ctx);
+
   await cargar(e, ctx);
 }
 
@@ -49,12 +66,27 @@ async function cargar(e, ctx) {
 
   let datos;
   try {
-    datos = await api('/api/vigilancia');
+    datos = await vigilancia.refrescar();
+    if (datos === null) return; // otra consulta la adelanto
   } catch (error) {
-    destino.innerHTML = `<div class="alerta alerta-destructive"><span class="icono">${icono('alerta')}</span>
-      <div><strong>No se pudo leer la vigilancia</strong><p>${esc(error.mensaje ?? error.message)}</p></div></div>`;
+    // Con datos previos en pantalla el fallo se anuncia y no se destruye la
+    // vista: borrar los tickets por un corte de red es peor que mostrarlos
+    // un momento desactualizados.
+    const mensaje = `No se pudo leer la vigilancia: ${esc(error.mensaje ?? error.message)}`;
+    if (vigilancia.listo) anunciar(mensaje);
+    else {
+      destino.innerHTML = `<div class="alerta alerta-destructive"><span class="icono">${icono('alerta')}</span>
+        <div><strong>No se pudo leer la vigilancia</strong><p>${esc(error.mensaje ?? error.message)}</p></div></div>`;
+    }
     return;
   }
+
+  pintar(datos, e, ctx);
+}
+
+function pintar(datos, e, ctx) {
+  const destino = $('#contenidoBandeja');
+  if (!destino) return;
 
   const yo = funcionarioActivo();
   const mios = datos.tickets.filter((t) => t.asignadoA?.id === yo || t.tomadoPor === yo);

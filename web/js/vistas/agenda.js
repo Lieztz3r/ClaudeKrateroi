@@ -17,11 +17,25 @@
  */
 
 import { api } from '../api.js';
-import { $, $$, anunciar, aviso, badge, card, esc, icono, kpi, n, pct1, progreso } from '../ui.js';
+import { $, $$, anunciar, aviso, badge, card, esc, icono, kpi, n, pct1, progreso, recurso } from '../ui.js';
 
 /** Filtros vivos de la vista. Sobreviven a un repintado del panel. */
 let filtros = { dia: null, servicio: '', especialidad: '' };
-let datos = null;
+
+/**
+ * El calendario, guardado fuera del DOM.
+ *
+ * El panel repinta entero con cada evento del servidor. Sin esta cache, la
+ * agenda volvia a "Cargando calendario…" varias veces por ronda y pedia
+ * `/api/agenda` de nuevo cada vez.
+ */
+const agenda = recurso(async () => {
+  const parametros = new URLSearchParams();
+  if (filtros.dia) parametros.set('dia', filtros.dia);
+  if (filtros.servicio) parametros.set('servicio', filtros.servicio);
+  if (filtros.especialidad) parametros.set('especialidad', filtros.especialidad);
+  return api(`/api/agenda?${parametros}`);
+});
 
 export function render(e, c, ctx) {
   c.innerHTML = `
@@ -35,9 +49,14 @@ export function render(e, c, ctx) {
         </div>
       </header>
       <div id="agendaCuerpo">
-        <p class="vacio">Cargando calendario…</p>
+        ${agenda.listo ? '' : '<p class="vacio">Cargando calendario…</p>'}
       </div>
     </div>`;
+
+  // Si ya hubo una carga, la vista aparece completa de inmediato y la peticion
+  // nueva solo la reemplaza cuando llega. El aviso de carga se ve una vez, la
+  // primera, que es cuando de verdad no hay nada que mostrar.
+  if (agenda.listo) pintar($('#agendaCuerpo'), ctx);
 
   cargar(ctx);
 }
@@ -45,25 +64,27 @@ export function render(e, c, ctx) {
 async function cargar(ctx) {
   const destino = $('#agendaCuerpo');
   try {
-    const parametros = new URLSearchParams();
-    if (filtros.dia) parametros.set('dia', filtros.dia);
-    if (filtros.servicio) parametros.set('servicio', filtros.servicio);
-    if (filtros.especialidad) parametros.set('especialidad', filtros.especialidad);
+    const nuevo = await agenda.refrescar();
+    if (nuevo === null) return; // otra peticion la adelanto: pintar seria retroceder
 
-    datos = await api(`/api/agenda?${parametros}`);
-    filtros.dia = datos.filtros.dia;
+    filtros.dia = nuevo.filtros.dia;
     pintar(destino, ctx);
   } catch (error) {
-    if (destino) destino.innerHTML = `<p class="vacio">No se pudo cargar la agenda: ${esc(error.mensaje ?? error.message)}</p>`;
+    // Un fallo de red no borra lo que ya se estaba mostrando: se avisa sin
+    // dejar a quien opera con la pantalla en blanco.
+    if (!destino) return;
+    const mensaje = `No se pudo actualizar la agenda: ${esc(error.mensaje ?? error.message)}`;
+    if (agenda.listo) anunciar(mensaje);
+    else destino.innerHTML = `<p class="vacio">${mensaje}</p>`;
   }
 }
 
 function pintar(destino, ctx) {
-  const r = datos.resumen;
+  const r = agenda.valor.resumen;
 
   destino.innerHTML = `
     <div class="kpis">
-      ${kpi(n(r.bloques), 'Bloques programados', `${datos.minutosPorBloque ?? 30} min cada uno · ${datos.dias.length} días`)}
+      ${kpi(n(r.bloques), 'Bloques programados', `${agenda.valor.minutosPorBloque ?? 30} min cada uno · ${agenda.valor.dias.length} días`)}
       ${kpi(n(r.capacidad), 'Capacidad total', 'horas de atención programadas')}
       ${kpi(n(r.reservados), 'Personas con hora', `${pct1(r.ocupacion * 100)} % de ocupación`, true)}
       ${kpi(n(r.libres), 'Horas sin reservar', 'capacidad programada sin usar')}
@@ -100,22 +121,22 @@ function calendarioHtml() {
       <label class="campo" style="flex:1;min-width:160px">Servicio de Salud
         <select id="filtroServicio">
           <option value="">Todos</option>
-          ${datos.serviciosSalud.map((s) => `<option ${s === filtros.servicio ? 'selected' : ''}>${esc(s)}</option>`).join('')}
+          ${agenda.valor.serviciosSalud.map((s) => `<option ${s === filtros.servicio ? 'selected' : ''}>${esc(s)}</option>`).join('')}
         </select>
       </label>
       <label class="campo" style="flex:1;min-width:160px">Especialidad
         <select id="filtroEspecialidad">
           <option value="">Todas</option>
-          ${datos.especialidades.map((s) => `<option ${s === filtros.especialidad ? 'selected' : ''}>${esc(s)}</option>`).join('')}
+          ${agenda.valor.especialidades.map((s) => `<option ${s === filtros.especialidad ? 'selected' : ''}>${esc(s)}</option>`).join('')}
         </select>
       </label>
     </div>`;
 
-  if (datos.dias.length === 0) return `${filtroHtml}<p class="vacio">Sin bloques para este filtro.</p>`;
+  if (agenda.valor.dias.length === 0) return `${filtroHtml}<p class="vacio">Sin bloques para este filtro.</p>`;
 
   return `${filtroHtml}
     <div class="calendario">
-      ${datos.dias
+      ${agenda.valor.dias
         .map((d) => {
           const fecha = new Date(d.inicio);
           const nombreDia = fecha.toLocaleDateString('es-CL', { weekday: 'short' });
@@ -138,7 +159,7 @@ function calendarioHtml() {
 // ── Rejilla horaria del dia ──────────────────────────────────────────────────
 
 function rejillaHtml() {
-  if (datos.rejilla.length === 0) return '<p class="vacio">Sin bloques ese día para este filtro.</p>';
+  if (agenda.valor.rejilla.length === 0) return '<p class="vacio">Sin bloques ese día para este filtro.</p>';
 
   return `
     <div class="tabla-envoltorio scroll">
@@ -154,7 +175,7 @@ function rejillaHtml() {
           </tr>
         </thead>
         <tbody>
-          ${datos.rejilla
+          ${agenda.valor.rejilla
             .map(
               (h) => `
             <tr class="${h.liberados.length > 0 ? 'bloque-liberado' : ''}">
@@ -182,7 +203,7 @@ function rejillaHtml() {
 // ── Cupos del dia ────────────────────────────────────────────────────────────
 
 function cuposHtml() {
-  if (datos.cuposDelDia.length === 0) return '<p class="vacio">Ningún cupo se liberó ese día.</p>';
+  if (agenda.valor.cuposDelDia.length === 0) return '<p class="vacio">Ningún cupo se liberó ese día.</p>';
 
   return `
     <div class="tabla-envoltorio scroll">
@@ -194,7 +215,7 @@ function cuposHtml() {
           </tr>
         </thead>
         <tbody>
-          ${datos.cuposDelDia
+          ${agenda.valor.cuposDelDia
             .map(
               (c) => `
             <tr>
@@ -241,7 +262,7 @@ function conectar(destino, ctx) {
     };
   }
 
-  if (datos.resumen.liberados === 0) {
+  if (agenda.valor.resumen.liberados === 0) {
     aviso('info', 'Sin cupos liberados', 'Reinicia la ronda para generar una nueva agenda con anulaciones.');
   }
 }

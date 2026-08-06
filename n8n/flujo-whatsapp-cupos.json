@@ -1,6 +1,4 @@
 {
-  "updatedAt": "2026-07-28T22:03:31.648Z",
-  "createdAt": "2026-07-26T20:55:48.953Z",
   "id": "wamlead00000001",
   "name": "WhatsApp · Cupos y reagendamiento (Claude)",
   "description": null,
@@ -31,7 +29,7 @@
     },
     {
       "parameters": {
-        "jsCode": "// === WHITELIST (solo 1 contacto durante pruebas) ====================\nconst ALLOWED = ['56985995383'];\n// ===================================================================\nconst out = [];\nfor (const item of $input.all()) {\n  const payload = item.json || {};\n  const msg = payload.messages?.[0] || {};\n  const from = String(msg.from || '').replace(/\\D/g, '');\n  if (!from || (ALLOWED.length && !ALLOWED.includes(from))) continue;\n  let text = '';\n  let replyId = '';\n  let replyTitle = '';\n  if (msg.type === 'text' && msg.text?.body) {\n    text = String(msg.text.body).trim();\n  } else if (msg.type === 'interactive') {\n    const reply = msg.interactive?.button_reply || msg.interactive?.list_reply || {};\n    replyId = String(reply.id || '').trim();\n    replyTitle = String(reply.title || reply.description || '').trim();\n    text = replyTitle || replyId;\n  } else if (msg.type === 'button') {\n    replyId = String(msg.button?.payload || '').trim();\n    replyTitle = String(msg.button?.text || '').trim();\n    text = replyTitle || replyId;\n  } else {\n    continue;\n  }\n  if (!text || !msg.id) continue;\n  const contact = payload.contacts?.[0] || {};\n  out.push({ json: {\n    from,\n    name: String(contact.profile?.name || 'Desconocido').trim().slice(0, 160),\n    text: text.slice(0, 4000),\n    phoneNumberId: String(payload.metadata?.phone_number_id || '').replace(/\\D/g, ''),\n    msgId: String(msg.id),\n    msgType: String(msg.type || 'unknown'),\n    replyId: replyId.slice(0, 256),\n    replyTitle: replyTitle.slice(0, 160),\n  } });\n}\nreturn out;"
+        "jsCode": "// === WHITELIST (solo 1 contacto durante pruebas) ====================\nconst ALLOWED = ['56991238558'];\n// ===================================================================\nconst out = [];\nfor (const item of $input.all()) {\n  const payload = item.json || {};\n  const msg = payload.messages?.[0] || {};\n  const from = String(msg.from || '').replace(/\\D/g, '');\n  if (!from || (ALLOWED.length && !ALLOWED.includes(from))) continue;\n  let text = '';\n  let replyId = '';\n  let replyTitle = '';\n  if (msg.type === 'text' && msg.text?.body) {\n    text = String(msg.text.body).trim();\n  } else if (msg.type === 'interactive') {\n    const reply = msg.interactive?.button_reply || msg.interactive?.list_reply || {};\n    replyId = String(reply.id || '').trim();\n    replyTitle = String(reply.title || reply.description || '').trim();\n    text = replyTitle || replyId;\n  } else if (msg.type === 'button') {\n    replyId = String(msg.button?.payload || '').trim();\n    replyTitle = String(msg.button?.text || '').trim();\n    text = replyTitle || replyId;\n  } else {\n    continue;\n  }\n  if (!text || !msg.id) continue;\n  const contact = payload.contacts?.[0] || {};\n  out.push({ json: {\n    from,\n    name: String(contact.profile?.name || 'Desconocido').trim().slice(0, 160),\n    text: text.slice(0, 4000),\n    phoneNumberId: String(payload.metadata?.phone_number_id || '').replace(/\\D/g, ''),\n    msgId: String(msg.id),\n    msgType: String(msg.type || 'unknown'),\n    replyId: replyId.slice(0, 256),\n    replyTitle: replyTitle.slice(0, 160),\n  } });\n}\nreturn out;"
       },
       "id": "g0000000-0000-4000-8000-000000000002",
       "name": "Extraer datos",
@@ -129,9 +127,9 @@
       "parameters": {
         "model": {
           "__rl": true,
-          "value": "claude-haiku-4-5",
+          "value": "claude-opus-5",
           "mode": "list",
-          "cachedResultName": "claude-haiku-4-5"
+          "cachedResultName": "claude-opus-5"
         },
         "options": {
           "maxTokensToSample": 1024
@@ -157,9 +155,9 @@
       "parameters": {
         "model": {
           "__rl": true,
-          "value": "claude-haiku-4-5",
+          "value": "claude-opus-5",
           "mode": "list",
-          "cachedResultName": "claude-haiku-4-5"
+          "cachedResultName": "claude-opus-5"
         },
         "options": {
           "maxTokensToSample": 256
@@ -239,7 +237,7 @@
     {
       "parameters": {
         "sessionIdType": "customKey",
-        "sessionKey": "={{ $('Marcar primer contacto').item.json.from }}",
+        "sessionKey": "={{ $('Marcar primer contacto').first().json.from }}",
         "tableName": "n8n_whatsapp_cupos_memory",
         "contextWindowLength": 20
       },
@@ -257,11 +255,11 @@
           "name": "CRM Postgres"
         }
       },
-      "notes": "Tabla propia: la conversacion sobre una hora medica no comparte historial con la del CRM comercial."
+      "notes": "sessionKey con .first(): desde un sub-nodo no hay item emparejado y .item resuelve vacio."
     },
     {
       "parameters": {
-        "jsCode": "const output = String($input.first().json.output || '').trim();\nconst steps = Array.isArray($input.first().json.intermediateSteps) ? $input.first().json.intermediateSteps : [];\nconst parseObservation = (value) => {\n  let current = value;\n  for (let i = 0; i < 3 && typeof current === 'string'; i++) {\n    try { current = JSON.parse(current); } catch { break; }\n  }\n  return current;\n};\nconst decisionSent = steps.some((step) => {\n  const action = step?.action || step || {};\n  const tool = String(action.tool || action.toolName || step?.tool || '');\n  if (tool !== 'enviar_decision') return false;\n  const observation = parseObservation(step?.observation ?? action?.observation);\n  if (Array.isArray(observation)) return observation.some((item) => item?.sent === true);\n  return observation?.sent === true;\n});\nif (output === 'DECISION_ENVIADA' || decisionSent) return [];\nconst source = $('Marcar primer contacto').first().json;\nreturn [{ json: {\n  output: output || 'No pude preparar la respuesta en este momento. Le derivaré con una persona del equipo.',\n  from: source.from,\n  phoneNumberId: source.phoneNumberId,\n} }];"
+        "jsCode": "const output = String($input.first().json.output || '').trim();\nconst source = $('Marcar primer contacto').first().json;\nreturn [{ json: {\n  output: output || 'No pude preparar la respuesta en este momento. Le derivaré con una persona del equipo.',\n  from: source.from,\n  phoneNumberId: source.phoneNumberId,\n} }];"
       },
       "id": "g0000000-0000-4000-8000-000000000014",
       "name": "Preparar respuesta de texto",
@@ -270,7 +268,8 @@
       "position": [
         1872,
         272
-      ]
+      ],
+      "notes": "Usa .first(): tras el nodo del agente no hay item emparejado."
     },
     {
       "parameters": {
@@ -321,69 +320,270 @@
     },
     {
       "parameters": {
-        "method": "POST",
-        "url": "http://host.docker.internal:8080/api/agente",
-        "sendBody": true,
-        "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify({ agente: 'barreras', objetivo: 'El paciente respondio por WhatsApp a la oferta de su cupo. Interpreta la respuesta y registra la lectura estructurada.', contexto: { textoPaciente: $fromAI('texto', 'la frase textual del paciente, sin resumir', 'string'), cupoId: $fromAI('cupoId', 'identificador del cupo si se conoce, o cadena vacia', 'string') } }) }}",
-        "toolDescription": "Registra en el panel lo que el paciente respondio sobre si puede asistir. Pasa su frase TEXTUAL, sin resumir ni corregir. Devuelve la lectura estructurada: disponibilidad, barrera y siguiente accion.",
-        "options": {
-          "timeout": 30000
+        "description": "Registra en el panel lo que el paciente respondio sobre si puede asistir a la hora ofrecida. Pasa su frase TEXTUAL, sin resumir ni corregir. Devuelve la lectura estructurada: disponibilidad, barrera y siguiente accion.",
+        "workflowId": {
+          "__rl": true,
+          "value": "panelagente0001",
+          "mode": "id"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "agente": "barreras",
+            "objetivo": "El paciente respondio por WhatsApp a la oferta de su cupo. Interpreta la respuesta y registra la lectura estructurada.",
+            "textoPaciente": "={{ $fromAI('textoPaciente', 'la frase textual del paciente, sin resumir ni corregir', 'string') }}",
+            "cupoId": "={{ $fromAI('cupoId', 'identificador del cupo si se conoce, o cadena vacia', 'string') }}",
+            "pacienteId": "",
+            "especialidad": ""
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "agente",
+              "displayName": "agente",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "objetivo",
+              "displayName": "objetivo",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "textoPaciente",
+              "displayName": "textoPaciente",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "cupoId",
+              "displayName": "cupoId",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "pacienteId",
+              "displayName": "pacienteId",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "especialidad",
+              "displayName": "especialidad",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
         }
       },
       "id": "c1000000-0000-4000-8000-000000000001",
       "name": "interpretar_respuesta",
-      "type": "@n8n/n8n-nodes-langchain.toolHttpRequest",
-      "typeVersion": 1.1,
+      "type": "@n8n/n8n-nodes-langchain.toolWorkflow",
+      "typeVersion": 2.2,
       "position": [
         1904,
         608
       ],
-      "notes": "Llama al agente de barreras del panel. NO confirma la hora: solo deja registrada la lectura para quien autoriza."
+      "notes": "Llama al sub-flujo del panel con agente=barreras. No confirma ninguna hora."
     },
     {
       "parameters": {
-        "method": "POST",
-        "url": "http://host.docker.internal:8080/api/agente",
-        "sendBody": true,
-        "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify({ agente: 'capacidad', objetivo: 'Entrega los datos administrativos del cupo para responderle al paciente por WhatsApp.', contexto: { cupoId: $fromAI('cupoId', 'identificador del cupo, por ejemplo C-8042', 'string') } }) }}",
-        "toolDescription": "Devuelve los datos administrativos de un cupo: especialidad, dia, hora y estado. Sin datos clinicos. Usalo cuando la persona pregunta por el detalle de la hora que se le ofrecio.",
-        "options": {
-          "timeout": 30000
+        "description": "Devuelve los datos administrativos de un cupo: especialidad, dia, hora y estado. Sin datos clinicos. Usalo cuando la persona pregunta por el detalle de la hora que se le ofrecio.",
+        "workflowId": {
+          "__rl": true,
+          "value": "panelagente0001",
+          "mode": "id"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "agente": "capacidad",
+            "objetivo": "Entrega los datos administrativos del cupo para responderle al paciente por WhatsApp.",
+            "cupoId": "={{ $fromAI('cupoId', 'identificador del cupo, por ejemplo C-8042', 'string') }}",
+            "textoPaciente": "",
+            "pacienteId": "",
+            "especialidad": ""
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "agente",
+              "displayName": "agente",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "objetivo",
+              "displayName": "objetivo",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "textoPaciente",
+              "displayName": "textoPaciente",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "cupoId",
+              "displayName": "cupoId",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "pacienteId",
+              "displayName": "pacienteId",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "especialidad",
+              "displayName": "especialidad",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
         }
       },
       "id": "c1000000-0000-4000-8000-000000000002",
       "name": "consultar_cupo",
-      "type": "@n8n/n8n-nodes-langchain.toolHttpRequest",
-      "typeVersion": 1.1,
+      "type": "@n8n/n8n-nodes-langchain.toolWorkflow",
+      "typeVersion": 2.2,
       "position": [
         2080,
         608
       ],
-      "notes": "Solo lectura."
+      "notes": "Llama al sub-flujo del panel con agente=capacidad. No confirma ninguna hora."
     },
     {
       "parameters": {
-        "method": "POST",
-        "url": "http://host.docker.internal:8080/api/agente",
-        "sendBody": true,
-        "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify({ agente: 'preconsulta', objetivo: 'Arma la ficha de preconsulta declarando la procedencia de cada campo, para decirle al paciente que debe llevar.', contexto: { pacienteId: $fromAI('pacienteId', 'identificador del paciente si se conoce, o cadena vacia', 'string'), especialidad: $fromAI('especialidad', 'especialidad del cupo', 'string') } }) }}",
-        "toolDescription": "Arma la ficha previa a la atencion y devuelve que antecedentes faltan. Usalo cuando la persona ya acepto y pregunta que tiene que llevar.",
-        "options": {
-          "timeout": 30000
+        "description": "Arma la ficha previa a la atencion y devuelve que antecedentes faltan. Usalo cuando la persona ya acepto y pregunta que tiene que llevar.",
+        "workflowId": {
+          "__rl": true,
+          "value": "panelagente0001",
+          "mode": "id"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "agente": "preconsulta",
+            "objetivo": "Arma la ficha de preconsulta declarando la procedencia de cada campo, para decirle al paciente que debe llevar.",
+            "pacienteId": "={{ $fromAI('pacienteId', 'identificador del paciente si se conoce, o cadena vacia', 'string') }}",
+            "especialidad": "={{ $fromAI('especialidad', 'especialidad del cupo', 'string') }}",
+            "textoPaciente": "",
+            "cupoId": ""
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "agente",
+              "displayName": "agente",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "objetivo",
+              "displayName": "objetivo",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "textoPaciente",
+              "displayName": "textoPaciente",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "cupoId",
+              "displayName": "cupoId",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "pacienteId",
+              "displayName": "pacienteId",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "especialidad",
+              "displayName": "especialidad",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
         }
       },
       "id": "c1000000-0000-4000-8000-000000000003",
       "name": "preparar_atencion",
-      "type": "@n8n/n8n-nodes-langchain.toolHttpRequest",
-      "typeVersion": 1.1,
+      "type": "@n8n/n8n-nodes-langchain.toolWorkflow",
+      "typeVersion": 2.2,
       "position": [
         2272,
         608
       ],
-      "notes": "Nada de lo que produce entra a la ficha clinica sin validacion profesional."
+      "notes": "Llama al sub-flujo del panel con agente=preconsulta. No confirma ninguna hora."
     },
     {
       "parameters": {},
@@ -601,13 +801,13 @@
   "staticData": {
     "global": {
       "seen": {
-        "56985995383": 11
+        "56985995383": 15
       }
     }
   },
   "nodeGroups": [],
-  "activeVersionId": "da73fadc-d7d8-4c5c-aa62-c6be3a0b36e5",
-  "versionCounter": 31,
+  "activeVersionId": "9b2e3f2c-f527-466a-9302-9c8f732983ac",
+  "versionCounter": 33,
   "triggerCount": 1,
   "sourceWorkflowId": null,
   "tags": [],

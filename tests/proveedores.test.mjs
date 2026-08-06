@@ -270,3 +270,21 @@ test('la clave del proveedor no viaja en ninguna respuesta de la API', async () 
   assert.ok(!texto.includes(CONFIG.apiKey), 'la clave de Ollama no puede cruzar al navegador');
   assert.ok(!texto.includes('apiKey'));
 });
+
+// -- La copia que puede divergir en silencio ----------------------------------
+
+test('los agentes que valida la configuracion son los que existen', async () => {
+  // `config.mjs` no puede importar `equipo.mjs` —el ciclo romperia el arranque—
+  // asi que mantiene una copia de los ids. Si alguien agrega un agente y no
+  // actualiza la copia, `CLAUDE_MODELO_POR_AGENTE` rechazaria un id valido con
+  // el mensaje "nombra un agente inexistente", que es de los errores mas caros
+  // de diagnosticar: la configuracion es correcta y el sistema dice que no.
+  const { AGENTES_CONOCIDOS } = await import('../src/config.mjs');
+  const { AGENTES } = await import('../src/agentes/equipo.mjs');
+
+  assert.deepEqual(
+    [...AGENTES_CONOCIDOS].sort(),
+    Object.keys(AGENTES).sort(),
+    'AGENTES_CONOCIDOS en src/config.mjs quedo desincronizado de AGENTES en src/agentes/equipo.mjs',
+  );
+});
