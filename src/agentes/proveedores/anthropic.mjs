@@ -18,6 +18,57 @@ import { ErrorProveedor } from './ollama.mjs';
 
 export const NOMBRE = 'ANTHROPIC';
 
+/**
+ * Capacidades por modelo.
+ *
+ * No todos los modelos de Anthropic aceptan la misma peticion, y las
+ * diferencias no degradan: devuelven 400. Mandarle `output_config.effort` o
+ * `thinking: {type:'adaptive'}` a Haiku 4.5 rompe la llamada entera.
+ *
+ * Lo que hay aqui son las tres diferencias que este cliente necesita conocer.
+ * Un modelo que no este en la lista recibe la forma CONSERVADORA: la que
+ * funciona en cualquier modelo. Es preferible una llamada que funciona sin
+ * pensamiento a una que no funciona — pero se avisa por consola, para que un
+ * modelo nuevo no se quede sin razonar en silencio.
+ */
+const MODELOS = Object.freeze({
+  // Familia 4.6 en adelante: pensamiento adaptativo y `effort`.
+  'claude-fable-5': { adaptativo: true, esfuerzo: true, fallbacks: true, minimoCache: 512 },
+  'claude-mythos-5': { adaptativo: true, esfuerzo: true, fallbacks: true, minimoCache: 512 },
+  'claude-opus-5': { adaptativo: true, esfuerzo: true, fallbacks: true, minimoCache: 512 },
+  'claude-opus-4-8': { adaptativo: true, esfuerzo: true, fallbacks: false, minimoCache: 1024 },
+  'claude-opus-4-7': { adaptativo: true, esfuerzo: true, fallbacks: false, minimoCache: 2048 },
+  'claude-opus-4-6': { adaptativo: true, esfuerzo: true, fallbacks: false, minimoCache: 4096 },
+  'claude-sonnet-5': { adaptativo: true, esfuerzo: true, fallbacks: false, minimoCache: 1024 },
+  'claude-sonnet-4-6': { adaptativo: true, esfuerzo: true, fallbacks: false, minimoCache: 1024 },
+
+  // Generacion anterior: `effort` da 400 y el pensamiento adaptativo no existe.
+  // Para estas tareas —coordinacion administrativa y eleccion de herramienta,
+  // no razonamiento profundo— se omite el pensamiento en vez de configurar un
+  // `budget_tokens`, que ademas competiria con `max_tokens` por el mismo techo.
+  'claude-haiku-4-5': { adaptativo: false, esfuerzo: false, fallbacks: false, minimoCache: 4096 },
+  'claude-sonnet-4-5': { adaptativo: false, esfuerzo: false, fallbacks: false, minimoCache: 1024 },
+});
+
+const CONSERVADOR = Object.freeze({ adaptativo: false, esfuerzo: false, fallbacks: false, minimoCache: 4096 });
+
+let avisado = false;
+
+/** Capacidades declaradas del modelo activo. */
+export function capacidadesDe(modelo) {
+  const conocido = MODELOS[modelo];
+  if (conocido) return conocido;
+
+  if (!avisado) {
+    avisado = true;
+    console.warn(
+      `[agentes] Modelo "${modelo}" no esta en la tabla de capacidades: se usa la forma conservadora ` +
+        '(sin pensamiento adaptativo ni effort). Agregalo en src/agentes/proveedores/anthropic.mjs.',
+    );
+  }
+  return CONSERVADOR;
+}
+
 let clienteSdk = null;
 
 async function sdk() {
@@ -113,26 +164,39 @@ function traducirError(error, agente) {
 export async function conversar({ sistema, transcripcion, herramientas, agente }) {
   const cliente = await sdk();
 
+  const puede = capacidadesDe(CONFIG.modelo);
+
+  const peticion = {
+    model: CONFIG.modelo,
+    max_tokens: CONFIG.maxTokensSalida,
+    // El prompt de sistema es identico en todos los turnos de un agente: se
+    // marca para cache y deja de facturarse a precio completo en cada paso.
+    //
+    // El marcador es inofensivo aunque el prefijo no alcance el minimo del
+    // modelo: no da error, simplemente no cachea. Lo que si hace falta es que
+    // ese cero se pueda explicar, y de eso se encarga `npm run evidencia`.
+    system: [{ type: 'text', text: sistema, cache_control: { type: 'ephemeral' } }],
+    tools: herramientas,
+    messages: traducirMensajes(transcripcion),
+  };
+
+  // Cada uno de estos tres campos devuelve 400 en los modelos que no lo
+  // soportan. Se agregan solo donde corresponde en vez de mandarlos siempre.
+  if (puede.adaptativo) peticion.thinking = { type: 'adaptive' };
+  if (puede.esfuerzo) peticion.output_config = { effort: CONFIG.esfuerzo };
+
+  // Los clasificadores de seguridad pueden declinar una solicitud. En un
+  // sistema de salud eso no puede traducirse en "la ronda se cayo": el
+  // reintento server-side devuelve la respuesta de un modelo de respaldo
+  // dentro de la misma llamada. Solo aplica a los modelos que lo publican.
+  if (puede.fallbacks) {
+    peticion.betas = ['server-side-fallback-2026-07-01'];
+    peticion.fallbacks = 'default';
+  }
+
   let respuesta;
   try {
-    respuesta = await cliente.beta.messages.create({
-      model: CONFIG.modelo,
-      max_tokens: CONFIG.maxTokensSalida,
-      // El prompt de sistema es identico en todos los turnos de un agente: se
-      // marca para cache y deja de facturarse a precio completo en cada paso.
-      system: [{ type: 'text', text: sistema, cache_control: { type: 'ephemeral' } }],
-      tools: herramientas,
-      messages: traducirMensajes(transcripcion),
-      thinking: { type: 'adaptive' },
-      output_config: { effort: CONFIG.esfuerzo },
-
-      // Los clasificadores de seguridad pueden declinar una solicitud. En un
-      // sistema de salud eso no puede traducirse en "la ronda se cayo": el
-      // reintento server-side devuelve la respuesta de un modelo de respaldo
-      // dentro de la misma llamada.
-      betas: ['server-side-fallback-2026-07-01'],
-      fallbacks: 'default',
-    });
+    respuesta = await cliente.beta.messages.create(peticion);
   } catch (error) {
     throw traducirError(error, agente);
   }

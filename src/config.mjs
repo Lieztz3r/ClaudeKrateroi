@@ -114,7 +114,7 @@ export const PROVEEDORES = Object.freeze({
   anthropic: {
     nombre: 'ANTHROPIC',
     variableClave: 'ANTHROPIC_API_KEY',
-    modeloPorDefecto: 'claude-opus-5',
+    modeloPorDefecto: 'claude-haiku-4-5',
     urlPorDefecto: 'https://api.anthropic.com',
     variableModelo: 'CLAUDE_MODEL',
     variableUrl: 'ANTHROPIC_BASE_URL',

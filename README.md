@@ -316,7 +316,7 @@ validación de cada entrada contra su esquema, misma compuerta humana.
 
 | `PROVEEDOR` | Endpoint | Modelo por defecto |
 |---|---|---|
-| `anthropic` (por defecto) | SDK oficial | `claude-opus-5` |
+| `anthropic` (por defecto) | SDK oficial | `claude-haiku-4-5` |
 | `ollama` | `https://ollama.com/api/chat` | `gpt-oss:120b` |
 
 **Anthropic es el default** porque la postulación exige una captura de la consola de
@@ -362,7 +362,7 @@ los mismos campos que muestra la consola:
 
 ```
 Fecha (America/Santiago)   06-08-2026
-Modelo                     claude-opus-5
+Modelo                     claude-haiku-4-5
 Numero de solicitudes      27
 Tokens de entrada          38.412
 Tokens de salida           3.905
@@ -374,12 +374,13 @@ Sirve para cotejar: si los números no cuadran con la captura, o hay llamadas qu
 pasan por `src/agentes/cliente.mjs`, o la imagen es de otra corrida. Las dos cosas hay
 que saberlas antes de subirla.
 
-**Sobre el caché.** El breakpoint va en el prompt de sistema, así que el prefijo
-cacheado es `tools + system`. Los prompts de sistema van de ~700 a ~1.050 tokens y los
-esquemas de herramientas suman el resto, de modo que los agentes que más corren superan
-el mínimo de 1.024 de Opus y Sonnet. Los de una sola herramienta —`equidad`— pueden
-quedar bajo el umbral y no registrar lectura: si eso pasa, el script lo dice y explica
-por qué en vez de dejar un cero sin comentario.
+**Sobre el caché — léelo antes de capturar.** El mínimo cacheable depende del modelo, y
+**no es monótono entre generaciones**: 512 tokens en Opus 5, 1.024 en Sonnet 5 y Opus 4.8,
+y **4.096 en Haiku 4.5**. El prefijo de este proyecto (`tools + system`) ronda los 1.500–2.500
+tokens, así que **con Haiku el caché no se activa** y la captura mostrará cero — sin error,
+simplemente no cachea. Si vas a declarar Prompt Caching como herramienta usada, corre la
+evidencia con `CLAUDE_MODEL=claude-sonnet-5` o `claude-opus-5`. El script lo dice antes de
+gastar en vez de dejarte un cero sin explicación.
 
 **Antes de subir la captura:** oculta la clave de API, el correo y cualquier dato de
 facturación. **No ocultes** modelo, fecha, tokens ni número de solicitudes — son lo que
@@ -405,7 +406,7 @@ produciría un servidor que cree estar protegido y no lo está, y eso es peor qu
 ```
 PROVEEDOR=anthropic            PUERTO=8080
 ANTHROPIC_API_KEY=sk-ant-…     ORIGENES_PERMITIDOS=            (vacío = mismo origen)
-CLAUDE_MODEL=claude-opus-5     LIMITE_POR_MINUTO=240
+CLAUDE_MODEL=claude-haiku-4-5  LIMITE_POR_MINUTO=240
 CLAUDE_ESFUERZO=medium         N8N_WEBHOOK_URL=                (vacío = solo sondeo)
 MODO_MOCK=false                MINUTOS_RESERVA_TICKET=15
 OLLAMA_API_KEY=…               SEMILLA=20260806

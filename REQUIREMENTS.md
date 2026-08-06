@@ -164,7 +164,7 @@ npm run config:validar
 | `OLLAMA_PENSAR` | vacío | `false`, `true`, `low`, `medium` o `high`. Vacío = no se envía `think`. |
 | `OLLAMA_TEMPERATURA` | `0` | Cero por decisión: la ronda tiene que ser reproducible. |
 | `OLLAMA_API_KEY` | — | Solo si `PROVEEDOR=ollama`. |
-| `CLAUDE_MODEL` | `claude-opus-5` | Modelo. Vive en una sola variable, no replicado por el código. |
+| `CLAUDE_MODEL` | `claude-haiku-4-5` | Modelo. Vive en una sola variable. La forma de la petición se adapta a lo que el modelo soporta: `effort` y el pensamiento adaptativo devuelven 400 en Haiku 4.5 y no se envían. |
 | `CLAUDE_ESFUERZO` | `medium` | `low` a `max`. Un valor fuera de la lista aborta el arranque. |
 | `MODO_MOCK` | `false` | `true` fuerza MOCK aunque haya API key. |
 | `REGION` | `Region Metropolitana` | Etiqueta del escenario. |
@@ -247,4 +247,4 @@ npm run panel
 ```
 
 El panel indica el modo en que está corriendo con una etiqueta en la cabecera:
-`MOCK · sin red`, `ANTHROPIC · claude-opus-5` u `OLLAMA · gpt-oss:120b`.
+`MOCK · sin red`, `ANTHROPIC · claude-haiku-4-5` u `OLLAMA · gpt-oss:120b`.

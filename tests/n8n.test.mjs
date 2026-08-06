@@ -42,17 +42,33 @@ function flujos() {
 
 const TODOS = flujos();
 
-/** Tipos de nodo que pueden iniciar una ejecucion. */
+/**
+ * Tipos de nodo que pueden iniciar una ejecucion.
+ *
+ * La lista incluye disparadores de canal (`*Trigger`) porque un flujo que
+ * arranca con un mensaje de WhatsApp o de Telegram es tan valido como uno que
+ * arranca por webhook. Reconocer solo cuatro tipos hacia que cualquier flujo
+ * nuevo pareciera no tener entrada, y arrastraba la prueba de nodos huerfanos.
+ */
 const DISPARADORES = new Set([
   'n8n-nodes-base.webhook',
   'n8n-nodes-base.scheduleTrigger',
   'n8n-nodes-base.executeWorkflowTrigger',
   'n8n-nodes-base.manualTrigger',
+  'n8n-nodes-base.whatsAppTrigger',
+  'n8n-nodes-base.telegramTrigger',
+  'n8n-nodes-base.emailReadImap',
+  'n8n-nodes-base.formTrigger',
+  '@n8n/n8n-nodes-langchain.chatTrigger',
 ]);
 
-test('hay un flujo por agente, mas el orquestador y el vigia', () => {
-  const nombres = TODOS.map((f) => f.archivo).sort();
-  assert.deepEqual(nombres, [
+test('estan los flujos que el sistema necesita', () => {
+  // Se comprueba que ESTEN los requeridos, no que no haya otros. La version
+  // anterior fijaba la lista exacta y convertia agregar un flujo —cosa que se
+  // espera que pase— en una prueba en rojo. Lo que importa es que el conjunto
+  // minimo exista; los demas se validan igual por las pruebas estructurales.
+  const nombres = new Set(TODOS.map((f) => f.archivo));
+  const requeridos = [
     'agentes/flujo-agente-barreras.json',
     'agentes/flujo-agente-capacidad.json',
     'agentes/flujo-agente-emparejamiento.json',
@@ -60,7 +76,9 @@ test('hay un flujo por agente, mas el orquestador y el vigia', () => {
     'agentes/flujo-agente-preconsulta.json',
     'agentes/flujo-orquestador-cupo.json',
     'flujo-vigia-cupos.json',
-  ]);
+  ];
+
+  for (const r of requeridos) assert.ok(nombres.has(r), `falta el flujo ${r}`);
 });
 
 test('cada flujo declara id, nombre y al menos un disparador', () => {
@@ -109,16 +127,38 @@ test('ningun nodo queda huerfano: todo se alcanza desde un disparador', () => {
     const alcanzados = new Set(flujo.nodes.filter((nodo) => DISPARADORES.has(nodo.type)).map((nodo) => nodo.name));
 
     // Punto fijo: se recorre hasta que no se agregue nadie nuevo.
+    //
+    // Dos clases de arista, y no se recorren igual:
+    //
+    //   `main`      es el flujo de ejecucion y va hacia adelante.
+    //   `ai_*`      ata un sub-nodo de LangChain —modelo, memoria, herramienta—
+    //               a su agente, y el sub-nodo es el ORIGEN: la arista apunta
+    //               en sentido contrario al de la ejecucion. Siguiendo solo
+    //               `main` hacia adelante, un modelo de lenguaje perfectamente
+    //               conectado parece huerfano.
+    //
+    // Por eso las `ai_*` se tratan como adyacencia sin direccion: si uno de los
+    // dos extremos se alcanza, el otro tambien.
     let creciendo = true;
     while (creciendo) {
       creciendo = false;
+      const marcar = (nombre) => {
+        if (nombre && !alcanzados.has(nombre)) {
+          alcanzados.add(nombre);
+          creciendo = true;
+        }
+      };
+
       for (const [origen, salidas] of Object.entries(flujo.connections ?? {})) {
-        if (!alcanzados.has(origen)) continue;
-        for (const rama of salidas.main ?? []) {
-          for (const destino of rama ?? []) {
-            if (!alcanzados.has(destino.node)) {
-              alcanzados.add(destino.node);
-              creciendo = true;
+        for (const [tipo, ramas] of Object.entries(salidas)) {
+          for (const rama of ramas ?? []) {
+            for (const destino of rama ?? []) {
+              if (tipo === 'main') {
+                if (alcanzados.has(origen)) marcar(destino.node);
+              } else if (alcanzados.has(origen) || alcanzados.has(destino.node)) {
+                marcar(origen);
+                marcar(destino.node);
+              }
             }
           }
         }

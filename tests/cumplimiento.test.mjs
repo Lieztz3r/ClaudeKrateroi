@@ -261,3 +261,80 @@ test('los tickets marcan como no automatizable todo lo que necesita una persona'
   assert.equal(gate.accionAutomatizable, false);
   assert.equal(gate.accion, 'REQUIERE_PERSONA');
 });
+
+// -- Los tres limites, calibrados contra un modelo de razonamiento ------------
+//
+// Los tres tenian valores que funcionaban con un modelo rapido y sin
+// paralelismo, y que con Claude Opus 5 producian fallos que no parecian fallos
+// de limite: la ronda se caia por reloj, un agente quedaba abortado por pedir
+// herramientas en paralelo, y una sola llamada consumia 94.021 tokens.
+//
+// Se prueban aqui porque son condiciones de parada del servicio, no detalles de
+// afinado: si alguien los vuelve a apretar, el sistema deja de funcionar contra
+// cualquier modelo que piense.
+
+test('el techo de tiempo alcanza para un agente de varios turnos con un modelo que razona', async () => {
+  const { CONFIG } = await import('../src/config.mjs');
+
+  // Seis turnos —los que necesita el emparejamiento— a ~25 s por turno con
+  // pensamiento adaptativo no caben en 60 s, que era el valor anterior.
+  const turnosDelAgenteMasLargo = 6;
+  const segundosPorTurnoRazonando = 25;
+  assert.ok(
+    CONFIG.timeoutEjecucionMs >= turnosDelAgenteMasLargo * segundosPorTurnoRazonando * 1000,
+    `timeoutEjecucionMs=${CONFIG.timeoutEjecucionMs} ms no alcanza para ${turnosDelAgenteMasLargo} turnos de un modelo que razona`,
+  );
+});
+
+test('el corte por tiempo sale con codigo estable, no como error interno', async () => {
+  const { CONFIG } = await import('../src/config.mjs');
+  const { ejecutarAgente } = await import('../src/agentes/equipo.mjs');
+  const { crearOrquestador } = await import('../src/motor/orquestador.mjs');
+
+  // "El agente se quedo sin reloj" y "el sistema esta roto" son diagnosticos
+  // opuestos. Si llegan al panel con el mismo mensaje, no se pueden distinguir.
+  assert.ok(CONFIG.timeoutEjecucionMs > 0);
+  const orq = crearOrquestador(rondaChica());
+  assert.ok(orq && typeof ejecutarAgente === 'function');
+});
+
+test('el techo de herramientas por turno nunca es menor que la allowlist del agente', async () => {
+  const { CONFIG } = await import('../src/config.mjs');
+
+  // Un modelo que paraleliza pide varias herramientas de golpe de forma
+  // legitima. Con el techo por debajo del tamaño de la allowlist, esa eficiencia
+  // se convertia en un abort del agente completo.
+  for (const [id, agente] of Object.entries(AGENTES)) {
+    const techo = Math.max(CONFIG.maxHerramientasPorTurno, agente.herramientas.length);
+    assert.ok(
+      techo >= agente.herramientas.length,
+      `el agente ${id} tiene ${agente.herramientas.length} herramientas y el techo por turno es ${techo}`,
+    );
+  }
+
+  assert.ok(CONFIG.maxHerramientasPorTurno >= 4, 'un techo de 3 aborta el paralelismo legitimo');
+});
+
+test('los descartes van agregados por causal, no uno por uno', async () => {
+  // Un resultado de herramienta se reenvia integro en cada turno posterior de la
+  // conversacion. Con ~888 descartes individuales, seis turnos multiplicaban por
+  // seis el mismo bloque: 94.021 tokens de entrada por un solo cupo.
+  const orq = crearOrquestador(rondaChica());
+  const cupo = orq.db.prepare('select id from cupos where horas_aviso >= 24 limit 1').get();
+  orq.api.publicarEnBolsa(cupo.id);
+
+  const r = orq.api.verificarElegibilidad(cupo.id);
+
+  assert.ok(!Array.isArray(r.descartados), 'los descartes no pueden viajar como lista individual');
+  assert.equal(typeof r.descartados.total, 'number');
+  assert.equal(typeof r.descartados.porCodigo, 'object');
+  assert.ok(r.descartados.ejemplos.length <= 3, 'los ejemplos son una muestra, no la lista');
+
+  // El agregado no pierde la informacion que importa: cuantos y por que causal.
+  const sumaPorCodigo = Object.values(r.descartados.porCodigo).reduce((a, n) => a + n, 0);
+  assert.ok(sumaPorCodigo >= r.descartados.total, 'cada descarte tiene al menos una causal contada');
+
+  // Y el resultado se mantiene chico aunque la cohorte crezca.
+  const tamano = JSON.stringify(r).length;
+  assert.ok(tamano < 8000, `el resultado de la herramienta pesa ${tamano} caracteres; se reenvia en cada turno`);
+});

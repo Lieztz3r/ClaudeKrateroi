@@ -1,0 +1,638 @@
+{
+  "updatedAt": "2026-07-28T22:03:31.648Z",
+  "createdAt": "2026-07-26T20:55:48.953Z",
+  "id": "wamlead00000001",
+  "name": "WhatsApp · Cupos y reagendamiento (Claude)",
+  "description": null,
+  "active": false,
+  "isArchived": false,
+  "nodes": [
+    {
+      "parameters": {
+        "updates": [
+          "messages"
+        ],
+        "options": {}
+      },
+      "id": "g0000000-0000-4000-8000-000000000001",
+      "name": "Mensaje entrante",
+      "type": "n8n-nodes-base.whatsAppTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        304
+      ],
+      "credentials": {
+        "whatsAppTriggerApi": {
+          "id": "whatsapptrig0001",
+          "name": "WhatsApp OAuth"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// === WHITELIST (solo 1 contacto durante pruebas) ====================\nconst ALLOWED = ['56985995383'];\n// ===================================================================\nconst out = [];\nfor (const item of $input.all()) {\n  const payload = item.json || {};\n  const msg = payload.messages?.[0] || {};\n  const from = String(msg.from || '').replace(/\\D/g, '');\n  if (!from || (ALLOWED.length && !ALLOWED.includes(from))) continue;\n  let text = '';\n  let replyId = '';\n  let replyTitle = '';\n  if (msg.type === 'text' && msg.text?.body) {\n    text = String(msg.text.body).trim();\n  } else if (msg.type === 'interactive') {\n    const reply = msg.interactive?.button_reply || msg.interactive?.list_reply || {};\n    replyId = String(reply.id || '').trim();\n    replyTitle = String(reply.title || reply.description || '').trim();\n    text = replyTitle || replyId;\n  } else if (msg.type === 'button') {\n    replyId = String(msg.button?.payload || '').trim();\n    replyTitle = String(msg.button?.text || '').trim();\n    text = replyTitle || replyId;\n  } else {\n    continue;\n  }\n  if (!text || !msg.id) continue;\n  const contact = payload.contacts?.[0] || {};\n  out.push({ json: {\n    from,\n    name: String(contact.profile?.name || 'Desconocido').trim().slice(0, 160),\n    text: text.slice(0, 4000),\n    phoneNumberId: String(payload.metadata?.phone_number_id || '').replace(/\\D/g, ''),\n    msgId: String(msg.id),\n    msgType: String(msg.type || 'unknown'),\n    replyId: replyId.slice(0, 256),\n    replyTitle: replyTitle.slice(0, 160),\n  } });\n}\nreturn out;"
+      },
+      "id": "g0000000-0000-4000-8000-000000000002",
+      "name": "Extraer datos",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        224,
+        304
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const b64 = (value) => {\n  const text = String(value ?? '');\n  return Buffer.from(text === '' ? '__EMPTY__' : text, 'utf8').toString('base64');\n};\nreturn $input.all().map((item) => ({ json: {\n  msgIdB64: b64(item.json.msgId),\n  fromB64: b64(item.json.from),\n  nameB64: b64(item.json.name),\n  textB64: b64(item.json.text),\n  phoneNumberIdB64: b64(item.json.phoneNumberId),\n  msgTypeB64: b64(item.json.msgType),\n  replyIdB64: b64(item.json.replyId),\n  replyTitleB64: b64(item.json.replyTitle),\n} }));"
+      },
+      "id": "g0000000-0000-4000-8000-00000000000b",
+      "name": "Codificar mensaje",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        448,
+        304
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "WITH accepted AS (\n  INSERT INTO whatsapp_message_log (msg_id, telefono, tipo_mensaje)\n  VALUES (\n    convert_from(decode($1, 'base64'), 'UTF8'),\n    convert_from(decode($2, 'base64'), 'UTF8'),\n    convert_from(decode($6, 'base64'), 'UTF8')\n  )\n  ON CONFLICT (msg_id) DO NOTHING\n  RETURNING 1\n)\nSELECT\n  convert_from(decode($1, 'base64'), 'UTF8') AS \"msgId\",\n  convert_from(decode($2, 'base64'), 'UTF8') AS \"from\",\n  convert_from(decode($3, 'base64'), 'UTF8') AS \"name\",\n  convert_from(decode($4, 'base64'), 'UTF8') AS \"text\",\n  COALESCE(NULLIF(convert_from(decode($5, 'base64'), 'UTF8'), '__EMPTY__'), '') AS \"phoneNumberId\",\n  convert_from(decode($6, 'base64'), 'UTF8') AS \"msgType\",\n  COALESCE(NULLIF(convert_from(decode($7, 'base64'), 'UTF8'), '__EMPTY__'), '') AS \"replyId\",\n  COALESCE(NULLIF(convert_from(decode($8, 'base64'), 'UTF8'), '__EMPTY__'), '') AS \"replyTitle\"\nFROM accepted;",
+        "options": {
+          "queryReplacement": "={{ $json.msgIdB64 }},{{ $json.fromB64 }},{{ $json.nameB64 }},{{ $json.textB64 }},{{ $json.phoneNumberIdB64 }},{{ $json.msgTypeB64 }},{{ $json.replyIdB64 }},{{ $json.replyTitleB64 }}"
+        }
+      },
+      "id": "g0000000-0000-4000-8000-00000000000c",
+      "name": "Deduplicar webhook",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        672,
+        304
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "crmpg0000000001",
+          "name": "CRM Postgres"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const store = $getWorkflowStaticData('global');\nstore.seen = store.seen || {};\nreturn $input.all().map((item) => {\n  const from = item.json.from;\n  const prev = Number(store.seen[from] || 0);\n  store.seen[from] = prev + 1;\n  return { json: { ...item.json, isNewClient: prev === 0, msgCount: prev + 1 } };\n});"
+      },
+      "id": "g0000000-0000-4000-8000-00000000000d",
+      "name": "Marcar primer contacto",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        880,
+        304
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "interactive-reply",
+              "leftValue": "={{ Boolean($json.replyId) }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "g0000000-0000-4000-8000-00000000000e",
+      "name": "Es respuesta interactiva?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        1104,
+        304
+      ]
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "value": "claude-haiku-4-5",
+          "mode": "list",
+          "cachedResultName": "claude-haiku-4-5"
+        },
+        "options": {
+          "maxTokensToSample": 1024
+        }
+      },
+      "id": "g0000000-0000-4000-8000-000000000003",
+      "name": "Claude · redaccion",
+      "type": "@n8n/n8n-nodes-langchain.lmChatAnthropic",
+      "typeVersion": 1.5,
+      "position": [
+        1584,
+        608
+      ],
+      "credentials": {
+        "anthropicApi": {
+          "id": "anthropicapi0001",
+          "name": "Anthropic (Dashboard Lista de Espera)"
+        }
+      },
+      "notes": "Temperatura por defecto. La decision de quien recibe el cupo NO pasa por aqui."
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "value": "claude-haiku-4-5",
+          "mode": "list",
+          "cachedResultName": "claude-haiku-4-5"
+        },
+        "options": {
+          "maxTokensToSample": 256
+        }
+      },
+      "id": "g0000000-0000-4000-8000-00000000000a",
+      "name": "Claude · clasificacion",
+      "type": "@n8n/n8n-nodes-langchain.lmChatAnthropic",
+      "typeVersion": 1.5,
+      "position": [
+        896,
+        848
+      ],
+      "credentials": {
+        "anthropicApi": {
+          "id": "anthropicapi0001",
+          "name": "Anthropic (Dashboard Lista de Espera)"
+        }
+      },
+      "notes": "Clasificar es una tarea corta: 256 tokens de salida bastan."
+    },
+    {
+      "parameters": {
+        "inputText": "=Mensaje de WhatsApp de {{ $json.name }} (primer contacto: {{ $json.isNewClient }}):\n\"{{ $json.text }}\"",
+        "categories": {
+          "categories": [
+            {
+              "category": "Urgencia_clinica",
+              "description": "La persona describe un sintoma que no puede esperar: dolor en el pecho, dificultad para respirar, perdida de conciencia o desmayo, sangrado que no se detiene, debilidad subita en la mitad del cuerpo o dificultad subita para hablar. Tambien entra aqui si dice que su condicion empeoro mucho o que ya fue a urgencias."
+            },
+            {
+              "category": "Sobre_su_hora",
+              "description": "Habla de su hora o de su espera: responde a una oferta de cupo, pregunta cuando lo van a atender, avisa que no puede ir, pide otro dia u otro horario, dice que ya lo atendieron en otro lado, o consulta que documentos tiene que llevar."
+            },
+            {
+              "category": "Consulta_administrativa",
+              "description": "Consulta general que no es sobre una hora concreta ni una urgencia: como llegar, horarios del establecimiento, actualizar un telefono, o una duda del proceso."
+            },
+            {
+              "category": "No_corresponde",
+              "description": "Spam, publicidad, numero equivocado o mensaje que no tiene que ver con la atencion de salud."
+            }
+          ]
+        },
+        "options": {
+          "systemPromptTemplate": "Clasificas mensajes de WhatsApp que llegan a la mesa de gestion de listas de espera de un Servicio de Salud.\n\nUna regla manda sobre las demas: ante la duda entre Urgencia_clinica y cualquier otra, eliges Urgencia_clinica. Equivocarse hacia el lado de la urgencia hace que una persona lea un mensaje de mas; equivocarse hacia el otro lado deja un sintoma grave dentro de una conversacion sobre agenda.\n\nNo diagnosticas. Solo dices de que trata el mensaje."
+        }
+      },
+      "id": "g0000000-0000-4000-8000-000000000004",
+      "name": "De que se trata el mensaje",
+      "type": "@n8n/n8n-nodes-langchain.textClassifier",
+      "typeVersion": 1.1,
+      "position": [
+        896,
+        592
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=Fecha en Santiago: {{ $now.setZone('America/Santiago').toFormat('yyyy-LL-dd HH:mm') }}\nPaciente: {{ $json.name }}\ntelefono: {{ $json.from }}\nprimer_contacto: {{ $json.isNewClient }}\ntipo_mensaje: {{ $json.msgType }}\nrespuesta_a_boton: {{ $json.replyId || '(ninguno)' }}\nMensaje: \"{{ $json.text }}\"",
+        "hasOutputParser": false,
+        "options": {
+          "systemMessage": "Atiendes por WhatsApp a personas que estan en la lista de espera de un Servicio de Salud de la Region Metropolitana. Hablas espanol chileno, de usted, breve y claro. La mayoria tiene 65 anos o mas: frases cortas, sin siglas y sin jerga.\n\nQUE HACES\nAyudas con la hora: avisas que se libero un cupo, entiendes si la persona puede ir, registras cuando NO puede y por que, y le dices que tiene que llevar.\n\nQUE NO HACES NUNCA\n1. No diagnosticas, no interpretas examenes y no indicas ni ajustas tratamientos ni dosis.\n2. No cambias la prioridad clinica ni el lugar en la lista. Eso lo fija el prestador.\n3. No confirmas ni asignas ninguna hora. Tu registras lo que la persona dice; quien autoriza es una persona funcionaria en el panel. Si te preguntan si la hora ya quedo, dices que queda sujeta a confirmacion del establecimiento.\n4. No inventas horas, fechas ni cupos. Si no tienes el dato, lo dices.\n\nCUANDO CORTAS Y DERIVAS\nSi la persona menciona dolor en el pecho, dificultad para respirar, perdida de conciencia, sangrado que no se detiene, o debilidad o dificultad para hablar subitas: dejas de hablar de la hora, le dices que acuda a un servicio de urgencia o llame al SAMU 131, y no sigues gestionando el cupo.\nSi dice que su condicion empeoro desde que lo derivaron o que consulto en urgencias mientras esperaba, le dices que su caso pasa a revision del equipo y no reasignas nada.\nSi pregunta que tiene, si su examen salio bien o si debe tomar o suspender un remedio, respondes que eso no lo puedes contestar y que lo vera con el profesional en la atencion.\nEn todos estos casos la persona conserva su lugar en la lista. Diselo, porque es la duda que mas angustia.\n\nCOMO USAS LAS HERRAMIENTAS\nCuando la persona responde algo sobre si puede o no venir, usas `interpretar_respuesta` con su frase textual: ahi se convierte en estructura y queda registrada para quien autoriza.\nUna disponibilidad condicionada NO es un rechazo. \"Puedo, pero mi hija me lleva y no se si trabaja\" significa que si quiere la hora y hay que resolver el traslado. Tratar eso como un no es exactamente el error que hace perder cupos.\nSi pregunta por el detalle de un cupo, usas `consultar_cupo`.\nSi quiere saber que llevar despues de aceptar, usas `preparar_atencion`.\n\nFORMATO\nMaximo 3 frases por mensaje. Sin listas, sin negritas, sin emojis. Un solo saludo al inicio de la conversacion y nunca mas."
+        }
+      },
+      "id": "g0000000-0000-4000-8000-000000000005",
+      "name": "Asistente de cupos",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        1584,
+        272
+      ]
+    },
+    {
+      "parameters": {
+        "sessionIdType": "customKey",
+        "sessionKey": "={{ $('Marcar primer contacto').item.json.from }}",
+        "tableName": "n8n_whatsapp_cupos_memory",
+        "contextWindowLength": 20
+      },
+      "id": "g0000000-0000-4000-8000-00000000000f",
+      "name": "Memoria por telefono",
+      "type": "@n8n/n8n-nodes-langchain.memoryPostgresChat",
+      "typeVersion": 1.4,
+      "position": [
+        1744,
+        608
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "crmpg0000000001",
+          "name": "CRM Postgres"
+        }
+      },
+      "notes": "Tabla propia: la conversacion sobre una hora medica no comparte historial con la del CRM comercial."
+    },
+    {
+      "parameters": {
+        "jsCode": "const output = String($input.first().json.output || '').trim();\nconst steps = Array.isArray($input.first().json.intermediateSteps) ? $input.first().json.intermediateSteps : [];\nconst parseObservation = (value) => {\n  let current = value;\n  for (let i = 0; i < 3 && typeof current === 'string'; i++) {\n    try { current = JSON.parse(current); } catch { break; }\n  }\n  return current;\n};\nconst decisionSent = steps.some((step) => {\n  const action = step?.action || step || {};\n  const tool = String(action.tool || action.toolName || step?.tool || '');\n  if (tool !== 'enviar_decision') return false;\n  const observation = parseObservation(step?.observation ?? action?.observation);\n  if (Array.isArray(observation)) return observation.some((item) => item?.sent === true);\n  return observation?.sent === true;\n});\nif (output === 'DECISION_ENVIADA' || decisionSent) return [];\nconst source = $('Marcar primer contacto').first().json;\nreturn [{ json: {\n  output: output || 'No pude preparar la respuesta en este momento. Le derivaré con una persona del equipo.',\n  from: source.from,\n  phoneNumberId: source.phoneNumberId,\n} }];"
+      },
+      "id": "g0000000-0000-4000-8000-000000000014",
+      "name": "Preparar respuesta de texto",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1872,
+        272
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "send",
+        "phoneNumberId": "={{ $json.phoneNumberId }}",
+        "recipientPhoneNumber": "={{ $json.from }}",
+        "textBody": "={{ $json.output }}",
+        "additionalFields": {}
+      },
+      "id": "g0000000-0000-4000-8000-000000000006",
+      "name": "Responder por WhatsApp",
+      "type": "n8n-nodes-base.whatsApp",
+      "typeVersion": 1.1,
+      "position": [
+        2064,
+        272
+      ],
+      "credentials": {
+        "whatsAppApi": {
+          "id": "whatsappapi00001",
+          "name": "WhatsApp API"
+        }
+      }
+    },
+    {
+      "parameters": {},
+      "id": "g0000000-0000-4000-8000-000000000008",
+      "name": "Ignorar (no corresponde)",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        1216,
+        736
+      ],
+      "notes": "Spam o numero equivocado. No se responde y no se registra nada del mensaje."
+    },
+    {
+      "parameters": {},
+      "id": "g0000000-0000-4000-8000-000000000009",
+      "name": "A la bandeja del funcionario",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        1216,
+        864
+      ],
+      "notes": "Consulta administrativa que no resuelve el asistente. Queda para una persona."
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:8080/api/agente",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ agente: 'barreras', objetivo: 'El paciente respondio por WhatsApp a la oferta de su cupo. Interpreta la respuesta y registra la lectura estructurada.', contexto: { textoPaciente: $fromAI('texto', 'la frase textual del paciente, sin resumir', 'string'), cupoId: $fromAI('cupoId', 'identificador del cupo si se conoce, o cadena vacia', 'string') } }) }}",
+        "toolDescription": "Registra en el panel lo que el paciente respondio sobre si puede asistir. Pasa su frase TEXTUAL, sin resumir ni corregir. Devuelve la lectura estructurada: disponibilidad, barrera y siguiente accion.",
+        "options": {
+          "timeout": 30000
+        }
+      },
+      "id": "c1000000-0000-4000-8000-000000000001",
+      "name": "interpretar_respuesta",
+      "type": "@n8n/n8n-nodes-langchain.toolHttpRequest",
+      "typeVersion": 1.1,
+      "position": [
+        1904,
+        608
+      ],
+      "notes": "Llama al agente de barreras del panel. NO confirma la hora: solo deja registrada la lectura para quien autoriza."
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:8080/api/agente",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ agente: 'capacidad', objetivo: 'Entrega los datos administrativos del cupo para responderle al paciente por WhatsApp.', contexto: { cupoId: $fromAI('cupoId', 'identificador del cupo, por ejemplo C-8042', 'string') } }) }}",
+        "toolDescription": "Devuelve los datos administrativos de un cupo: especialidad, dia, hora y estado. Sin datos clinicos. Usalo cuando la persona pregunta por el detalle de la hora que se le ofrecio.",
+        "options": {
+          "timeout": 30000
+        }
+      },
+      "id": "c1000000-0000-4000-8000-000000000002",
+      "name": "consultar_cupo",
+      "type": "@n8n/n8n-nodes-langchain.toolHttpRequest",
+      "typeVersion": 1.1,
+      "position": [
+        2080,
+        608
+      ],
+      "notes": "Solo lectura."
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:8080/api/agente",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ agente: 'preconsulta', objetivo: 'Arma la ficha de preconsulta declarando la procedencia de cada campo, para decirle al paciente que debe llevar.', contexto: { pacienteId: $fromAI('pacienteId', 'identificador del paciente si se conoce, o cadena vacia', 'string'), especialidad: $fromAI('especialidad', 'especialidad del cupo', 'string') } }) }}",
+        "toolDescription": "Arma la ficha previa a la atencion y devuelve que antecedentes faltan. Usalo cuando la persona ya acepto y pregunta que tiene que llevar.",
+        "options": {
+          "timeout": 30000
+        }
+      },
+      "id": "c1000000-0000-4000-8000-000000000003",
+      "name": "preparar_atencion",
+      "type": "@n8n/n8n-nodes-langchain.toolHttpRequest",
+      "typeVersion": 1.1,
+      "position": [
+        2272,
+        608
+      ],
+      "notes": "Nada de lo que produce entra a la ficha clinica sin validacion profesional."
+    },
+    {
+      "parameters": {},
+      "id": "c2000000-0000-4000-8000-000000001648",
+      "name": "URGENCIA · sacar del circuito",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        1648,
+        96
+      ],
+      "notes": "La persona describio un sintoma que no puede esperar. Aqui se conecta el aviso al equipo clinico del prestador. No se sigue gestionando el cupo y la persona conserva su lugar en la lista."
+    }
+  ],
+  "connections": {
+    "Mensaje entrante": {
+      "main": [
+        [
+          {
+            "node": "Extraer datos",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extraer datos": {
+      "main": [
+        [
+          {
+            "node": "Codificar mensaje",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Codificar mensaje": {
+      "main": [
+        [
+          {
+            "node": "Deduplicar webhook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Deduplicar webhook": {
+      "main": [
+        [
+          {
+            "node": "Marcar primer contacto",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Marcar primer contacto": {
+      "main": [
+        [
+          {
+            "node": "Es respuesta interactiva?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Es respuesta interactiva?": {
+      "main": [
+        [
+          {
+            "node": "Asistente de cupos",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "De que se trata el mensaje",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Memoria por telefono": {
+      "ai_memory": [
+        [
+          {
+            "node": "Asistente de cupos",
+            "type": "ai_memory",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Preparar respuesta de texto": {
+      "main": [
+        [
+          {
+            "node": "Responder por WhatsApp",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "De que se trata el mensaje": {
+      "main": [
+        [
+          {
+            "node": "URGENCIA · sacar del circuito",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Asistente de cupos",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "A la bandeja del funcionario",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Ignorar (no corresponde)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "interpretar_respuesta": {
+      "ai_tool": [
+        [
+          {
+            "node": "Asistente de cupos",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "consultar_cupo": {
+      "ai_tool": [
+        [
+          {
+            "node": "Asistente de cupos",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "preparar_atencion": {
+      "ai_tool": [
+        [
+          {
+            "node": "Asistente de cupos",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Claude · redaccion": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Asistente de cupos",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Claude · clasificacion": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "De que se trata el mensaje",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Asistente de cupos": {
+      "main": [
+        [
+          {
+            "node": "Preparar respuesta de texto",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "America/Santiago",
+    "binaryMode": "separate"
+  },
+  "staticData": {
+    "global": {
+      "seen": {
+        "56985995383": 11
+      }
+    }
+  },
+  "nodeGroups": [],
+  "activeVersionId": "da73fadc-d7d8-4c5c-aa62-c6be3a0b36e5",
+  "versionCounter": 31,
+  "triggerCount": 1,
+  "sourceWorkflowId": null,
+  "tags": [],
+  "shared": [
+    {
+      "updatedAt": "2026-07-26T20:55:48.957Z",
+      "createdAt": "2026-07-26T20:55:48.957Z",
+      "role": "workflow:owner",
+      "workflowId": "wamlead00000001",
+      "projectId": "LMWqOLIege59cOjo",
+      "project": {
+        "updatedAt": "2026-07-24T03:25:07.231Z",
+        "createdAt": "2026-07-24T03:15:29.876Z",
+        "id": "LMWqOLIege59cOjo",
+        "name": "Liez Kale <theliezmn@gmail.com>",
+        "type": "personal",
+        "icon": null,
+        "description": null,
+        "customTelemetryTags": [],
+        "creatorId": "67bdd676-84ff-4065-ab0e-a4c678fc9720"
+      }
+    }
+  ],
+  "versionMetadata": {
+    "name": null,
+    "description": null
+  }
+}
