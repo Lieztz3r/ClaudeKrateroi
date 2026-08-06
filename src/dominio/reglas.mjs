@@ -16,7 +16,9 @@
 
 import { createHash } from 'node:crypto';
 
-export const VERSION_ELEGIBILIDAD = 'elegibilidad-v1.2.0';
+import { franjaCompatible, FRANJAS } from './agenda.mjs';
+
+export const VERSION_ELEGIBILIDAD = 'elegibilidad-v1.3.0';
 export const VERSION_ORDEN = 'orden-v1.1.0';
 
 /** Peso institucional de cada banda de prioridad. Lo define el prestador. */
@@ -94,6 +96,23 @@ export function evaluarElegibilidad(cupo, paciente, opciones = {}) {
     descartes.push({
       codigo: 'SIN_DISPONIBILIDAD_INMEDIATA',
       texto: `El cupo se libero con ${cupo.horasDeAviso} h de aviso y el paciente no declara disponibilidad inmediata.`,
+    });
+  }
+
+  // Franja horaria. Un cupo tiene HORA, y una persona que depende de un tercero
+  // para trasladarse tiene franja. Ofrecer una hora fuera de su franja no es
+  // "que decida ella": es gastar el cupo en un rechazo previsible mientras la
+  // ventana se cierra.
+  //
+  // Descarta para ESTE bloque, nunca de la lista, y la franja es un dato que la
+  // propia persona declara y puede cambiar — el agente de barreras la registra
+  // cuando alguien dice "puedo despues de las once porque antes tengo dialisis".
+  if (cupo.hora !== undefined && !franjaCompatible(paciente.franjaPreferida, cupo.hora)) {
+    descartes.push({
+      codigo: 'FRANJA_INCOMPATIBLE',
+      texto:
+        `El cupo es a las ${cupo.etiqueta ?? `${cupo.hora}:00`} y la persona declaro ` +
+        `"${FRANJAS[paciente.franjaPreferida]?.etiqueta ?? paciente.franjaPreferida}". Conserva su lugar en la lista.`,
     });
   }
 

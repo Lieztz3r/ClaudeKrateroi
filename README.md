@@ -59,21 +59,49 @@ interpretar lo que el paciente contesta.
 ## Qué hace el sistema
 
 ```
-cupo liberado
-  → agente CAPACIDAD        ¿alcanza a reasignarse? (horas de aviso + causa)
-  → motor determinista      elegibilidad y orden. Sin IA.
-  → agente EMPAREJAMIENTO   propone candidato y pide autorización
-  → agente VIGÍA (n8n)      levanta el ticket y lo reparte a quien le toca
-  → PERSONA FUNCIONARIA     autoriza  ← aquí se detiene todo
-  → backend                 bloquea y oferta, en una transacción
-  → agente BARRERAS         interpreta la respuesta en lenguaje natural
-  → backend                 confirma, o libera y sigue con el siguiente
-  → agente PRECONSULTA      arma la ficha previa a la atención
+agenda por bloques de 30 min   capacidad, horas reservadas y cola de suplencia
+  → cupo liberado             una hora concreta que se anuló
+  → agente CAPACIDAD          ¿alcanza a reasignarse? (horas de aviso + causa)
+  → motor determinista        elegibilidad y orden. Sin IA.
+  → agente EMPAREJAMIENTO     propone candidato y pide autorización
+  → agente VIGÍA (n8n)        levanta el ticket y lo reparte a quien le toca
+  → PERSONA FUNCIONARIA       autoriza  ← aquí se detiene todo
+  → backend                   bloquea y oferta, en una transacción
+  → agente BARRERAS           interpreta la respuesta en lenguaje natural
+  → backend                   confirma, o libera y sigue con el siguiente
+  → agente PRECONSULTA        arma la ficha previa a la atención
 fin de ronda
-  → agente EQUIDAD          audita el reparto y lo publica
+  → agente EQUIDAD            audita el reparto y lo publica
 ```
 
-### Por qué se necesita Claude
+### La agenda: un cupo tiene hora, no solo especialidad
+
+Un cupo sin hora es intercambiable con cualquier otro de la misma especialidad, y en
+una agenda real no lo es. La agenda se construye en bloques de **30 minutos** —la
+precisión que exige la normativa china de agendamiento por tramos que este proyecto
+copia— y cada bloque publica tres cifras que hoy nadie ve juntas:
+
+| Cifra | Qué responde |
+|---|---|
+| **capacidad** | cuántas personas caben en ese bloque |
+| **reservados** | cuántas ya tienen hora ahí |
+| **en cola de suplencia** | cuántas declararon querer exactamente ese horario |
+
+Un SOME ve hoy la primera y, con suerte, la segunda. La tercera no existe en ninguna
+pantalla, y es la que convierte una anulación de las 11:30 en una reasignación de
+treinta segundos en vez de en una búsqueda.
+
+Con la hora aparece además una causal de descarte que antes no podía existir:
+`FRANJA_INCOMPATIBLE`. Quien tiene diálisis hasta las once no puede venir a las nueve.
+Eso descarta para **ese bloque**, no de la lista, y la persona sigue siendo candidata
+para el siguiente bloque de su franja.
+
+El modelo de datos mapea uno a uno contra `Schedule` / `Slot` / `Appointment` de
+**ISiK Terminplanung** (gematik, Apache 2.0), para que migrar a FHIR sea traducción y
+no rediseño. De dónde viene cada pieza:
+[`docs/referentes-internacionales.md`](docs/referentes-internacionales.md).
+
+### Por qué se necesita un modelo de lenguaje
 
 Si la elegibilidad y el orden son deterministas —y deben serlo—, la pregunta legítima
 del jurado es para qué sirve el modelo. La respuesta está en las dos partes del
@@ -94,16 +122,50 @@ declarando la procedencia de cada campo: `DOCUMENTO`, `DECLARADO` o `FALTANTE`. 
 existe la categoría "inferido": si no está, es faltante. Nada entra a la ficha clínica
 sin validación profesional.
 
+### La traza: qué recibió, qué pidió, qué propuso
+
+La sección **Traza del agente** del panel muestra el recorrido completo de un cupo en
+tres bloques, y es la pantalla que hay que mirar para juzgar si el sistema hace lo que
+dice:
+
+```
+INPUT      Evento: CUPO_CANCELADO · Cupo: C-8104 · Especialidad: Otorrinolaringología
+           Fecha y hora: 2026-08-10 · 10:00 · Objetivo: intentar reasignar
+
+ACTIVIDAD  1. clasificar_cupo          2. publicar_en_bolsa
+           3. obtener_cupo             4. buscar_candidatos
+           5. verificar_elegibilidad   6. consultar_requisitos
+           7. solicitar_aprobacion
+
+           ▾ {"tool": "consultar_requisitos",
+              "input": {"cupoId": "C-8104", "pacienteId": "P-1571"}}
+
+OUTPUT     Candidato propuesto: P-1571 · Orden institucional: 1
+           Prioridad recibida: URGENTE (la fija el prestador, no el modelo)
+           Antigüedad: 670 días · Requisitos: 2 pendientes
+           Acción propuesta: autorizar OFFER_WORKFLOW
+```
+
+Cualquier llamada se expande para ver **el JSON exacto** que viajó — el mismo que el
+backend validó contra el esquema de esa herramienta antes de ejecutarla.
+
+Dos cosas que no son casualidad. La primera: la traza **no es un log paralelo**, se
+reconstruye desde la misma auditoría append-only que sostiene el cumplimiento, acotada
+por número de secuencia; hay una prueba que verifica que cada llamada de la pantalla
+existe como evento de auditoría. La segunda: `autorizar OFFER_WORKFLOW` es una
+**propuesta**, y la prueba lo comprueba contra el estado real — el cupo sigue
+`EN_BOLSA`, no hay oferta emitida y `ofertasAceptadas` sigue en cero.
+
 ### Por qué varios agentes y no uno solo
 
-| Agente | Herramientas | Puede escribir |
-|---|---|---|
-| `supervisor` | delegar, cerrar_ronda | no |
-| `capacidad` | obtener_cupo, clasificar_cupo, publicar_en_bolsa | bolsa |
-| `emparejamiento` | obtener_cupo, evaluar_bolsa, consultar_pasaporte, solicitar_aprobacion | compuerta |
-| `barreras` | interpretar_respuesta, registrar_disponibilidad | lectura del paciente |
-| `preconsulta` | registrar_preconsulta | ficha previa |
-| `equidad` | auditar_ronda | nada |
+| Agente | Herramientas | Puede escribir | Flujo n8n |
+|---|---|---|---|
+| `supervisor` | delegar, cerrar_ronda | no | — (no se expone) |
+| `capacidad` | obtener_cupo, clasificar_cupo, publicar_en_bolsa | bolsa | Agente 1 |
+| `emparejamiento` | obtener_cupo, consultar_bloque, buscar_candidatos, verificar_elegibilidad, consultar_requisitos, solicitar_aprobacion | compuerta | Agente 2 |
+| `barreras` | interpretar_respuesta, registrar_disponibilidad | lectura del paciente | Agente 3 |
+| `preconsulta` | registrar_preconsulta | ficha previa | Agente 4 |
+| `equidad` | auditar_ronda | nada | Agente 5 |
 
 Mínimo privilegio: el que conversa con el paciente no puede tocar la bolsa; el que
 audita no puede escribir. **Ningún agente ejecuta efectos sensibles.** Bloquear,
@@ -239,21 +301,90 @@ pueda dejar el sistema en un estado inválido.
 ## Cómo correrlo
 
 ```bash
-npm install          # solo @anthropic-ai/sdk
+npm install          # el SDK de Anthropic, solo si se usa ese proveedor
 npm run datos        # regenera los JSON desde el PDF oficial
-npm test             # 56 pruebas: reglas, cumplimiento, debug, reparto y servidor
+npm test             # 117 pruebas: reglas, agenda, traza, proveedor, cumplimiento, n8n y servidor
 npm run demo         # ronda completa, dos veces, con la comparación
 npm run panel        # dashboard en http://localhost:8080
 ```
 
-Sin `ANTHROPIC_API_KEY` el sistema corre en **modo MOCK**: guiones deterministas, sin
-red y sin gastar tokens. El motor de reglas, la base de datos y la compuerta humana
-hacen el trabajo real igual que en modo CLAUDE, así que el resultado de la ronda es el
-mismo. Es la contingencia de la demo y lo que permite que las pruebas ejerciten el ciclo
-agentivo completo.
+### El proveedor del modelo
 
-Con la clave puesta usa `claude-opus-5` con pensamiento adaptativo, `effort` configurable
-y respaldo server-side ante rechazo del clasificador de seguridad.
+El equipo de agentes no depende de un proveedor. `PROVEEDOR` elige quién atiende las
+llamadas y **nada más cambia**: mismas herramientas, misma allowlist por agente, misma
+validación de cada entrada contra su esquema, misma compuerta humana.
+
+| `PROVEEDOR` | Endpoint | Modelo por defecto |
+|---|---|---|
+| `anthropic` (por defecto) | SDK oficial | `claude-opus-5` |
+| `ollama` | `https://ollama.com/api/chat` | `gpt-oss:120b` |
+
+**Anthropic es el default** porque la postulación exige una captura de la consola de
+Anthropic con modelo, fecha, solicitudes y tokens: con otro proveedor las llamadas son
+igual de reales, pero esa consola queda vacía. El adaptador de Ollama se conserva y
+sigue probado — es lo que demuestra que el sistema no depende de un proveedor.
+
+Toda la diferencia vive en `src/agentes/proveedores/`. Ollama envuelve el esquema en
+`{type:'function', function:{}}`, el prompt de sistema es un mensaje `system`, los
+resultados vuelven como `{role:'tool', tool_name}` y el uso se reporta en
+`prompt_eval_count` / `eval_count`; Anthropic hace las cuatro cosas distinto. El ciclo
+del agente mantiene una **transcripción neutral** y cada adaptador la traduce a su
+dialecto, de modo que ningún campo propio de un proveedor aparece en `equipo.mjs`.
+
+Hay una suite (`tests/proveedores.test.mjs`) que corre el ciclo agentivo completo contra
+un servidor local que habla el protocolo de Ollama y verifica que cambiar de proveedor
+**no** amplíe la allowlist de un agente ni salte la validación de entradas.
+
+Sin clave del proveedor activo el sistema corre en **modo MOCK**: guiones deterministas,
+sin red y sin gastar tokens. El motor de reglas, la base de datos y la compuerta humana
+hacen el trabajo real igual, así que el resultado de la ronda es el mismo. Es la
+contingencia de la demo y lo que permite que las pruebas ejerciten el ciclo completo.
+
+La temperatura de los agentes es **0** por decisión: dos rondas con la misma entrada
+deben producir la misma propuesta, porque la auditoría tiene que poder reproducirse.
+
+### Evidencia de uso para la postulación
+
+La postulación al Lab pide una captura de la consola de Anthropic con fecha, modelo,
+número de solicitudes y tokens de entrada, salida y caché. Es el proveedor por defecto, así que
+basta con poner la clave — con `PROVEEDOR=ollama` las llamadas son igual de reales,
+pero en la consola de Anthropic no aparece nada que capturar.
+
+```bash
+export ANTHROPIC_API_KEY=sk-ant-...       # PowerShell: $env:ANTHROPIC_API_KEY="sk-ant-..."
+npm run evidencia -- --cupos 5
+```
+
+Es lo único del repositorio que **gasta tokens a propósito**; todo lo demás corre en
+MOCK. El script procesa varios cupos de punta a punta —capacidad, emparejamiento,
+barreras y preconsulta, cada uno con su propio prompt de sistema— y al terminar imprime
+los mismos campos que muestra la consola:
+
+```
+Fecha (America/Santiago)   06-08-2026
+Modelo                     claude-opus-5
+Numero de solicitudes      27
+Tokens de entrada          38.412
+Tokens de salida           3.905
+Tokens escritos en cache   6.144
+Tokens leidos de cache     24.576
+```
+
+Sirve para cotejar: si los números no cuadran con la captura, o hay llamadas que no
+pasan por `src/agentes/cliente.mjs`, o la imagen es de otra corrida. Las dos cosas hay
+que saberlas antes de subirla.
+
+**Sobre el caché.** El breakpoint va en el prompt de sistema, así que el prefijo
+cacheado es `tools + system`. Los prompts de sistema van de ~700 a ~1.050 tokens y los
+esquemas de herramientas suman el resto, de modo que los agentes que más corren superan
+el mínimo de 1.024 de Opus y Sonnet. Los de una sola herramienta —`equidad`— pueden
+quedar bajo el umbral y no registrar lectura: si eso pasa, el script lo dice y explica
+por qué en vez de dejar un cero sin comentario.
+
+**Antes de subir la captura:** oculta la clave de API, el correo y cualquier dato de
+facturación. **No ocultes** modelo, fecha, tokens ni número de solicitudes — son lo que
+se está pidiendo demostrar. En este proyecto ningún prompt lleva datos personales: al
+modelo solo le llegan códigos internos y atributos administrativos.
 
 ### Configuración
 
@@ -272,13 +403,21 @@ variable **presente y mal formada detiene el arranque**: un `ORIGENES_PERMITIDOS
 produciría un servidor que cree estar protegido y no lo está, y eso es peor que no arrancar.
 
 ```
-ANTHROPIC_API_KEY=...          PUERTO=8080
-CLAUDE_MODEL=claude-opus-5     ORIGENES_PERMITIDOS=            (vacío = mismo origen)
-CLAUDE_ESFUERZO=medium         LIMITE_POR_MINUTO=240
-MODO_MOCK=true                 N8N_WEBHOOK_URL=                (vacío = solo sondeo)
-SEMILLA=20260806               MINUTOS_RESERVA_TICKET=15
-SERVICIOS_SALUD=M. Norte,…     FUNCIONARIOS=[{"id":"some-01",…}]
+PROVEEDOR=anthropic            PUERTO=8080
+ANTHROPIC_API_KEY=sk-ant-…     ORIGENES_PERMITIDOS=            (vacío = mismo origen)
+CLAUDE_MODEL=claude-opus-5     LIMITE_POR_MINUTO=240
+CLAUDE_ESFUERZO=medium         N8N_WEBHOOK_URL=                (vacío = solo sondeo)
+MODO_MOCK=false                MINUTOS_RESERVA_TICKET=15
+OLLAMA_API_KEY=…               SEMILLA=20260806
+OLLAMA_MODEL=gpt-oss:120b      SERVICIOS_SALUD=M. Norte,…
+OLLAMA_PENSAR=                 FUNCIONARIOS=[{"id":"some-01",…}]
 ```
+
+Sin `ANTHROPIC_API_KEY` el panel arranca igual, en MOCK, y lo dice en la cabecera.
+
+`OLLAMA_PENSAR` va vacío a propósito: el parámetro `think` solo lo aceptan los modelos
+de razonamiento, y mandárselo a uno que no lo soporta devuelve 400 en vez de degradarse
+en silencio.
 
 `.env` está en `.gitignore`. La clave de API **nunca** cruza al navegador, y hay una prueba
 que revisa el estado completo que consume el panel para verificarlo.
@@ -330,10 +469,39 @@ Lo que sale del proceso hacia n8n va **minimizado**: un filtro elimina de raíz 
 puedan identificar a una persona (`paciente*`, `rut`, `nombre`, `teléfono`, `lectura`,
 `preconsulta`). Viajan códigos internos y el motivo; nada más.
 
+### Un flujo por agente
+
+El vigía detecta y reparte; el trabajo lo hacen cinco flujos, uno por agente, más un
+orquestador que encadena los dos primeros. Cada uno es importable y ejecutable por
+separado, y cada uno tiene su propio disparador para poder probarlo suelto.
+
+| Flujo | Qué hace | Modelo |
+|---|---|---|
+| `flujo-vigia-cupos.json` | detecta, clasifica, reparte, escala | no llama |
+| `agentes/flujo-orquestador-cupo.json` | encadena capacidad → emparejamiento por cupo | no llama |
+| `agentes/flujo-agente-capacidad.json` | ¿alcanza a reasignarse? | vía `POST /api/agente` |
+| `agentes/flujo-agente-emparejamiento.json` | propone y **se detiene** en la compuerta | vía `POST /api/agente` |
+| `agentes/flujo-agente-barreras.json` | interpreta al paciente | **Ollama Cloud directo** |
+| `agentes/flujo-agente-preconsulta.json` | ficha previa a la atención | vía `POST /api/agente` |
+| `agentes/flujo-agente-equidad.json` | audita y escala si sale REGRESIVO | vía `POST /api/agente` |
+
+El de barreras es el único que llama a `https://api.anthropic.com/v1/messages` desde n8n,
+y lo hace con **una sola herramienta que no existe en el backend**: `registrar_lectura`
+es un esquema de salida, y `tool_choice` obliga a Claude a usarla. Es lo que hace seguro
+pasarle texto libre de una persona — aunque la respuesta contenga órdenes dirigidas al
+sistema, no hay ninguna herramienta real que invocar, y hay una prueba que falla si
+alguien le agrega una segunda o le quita el `tool_choice`. Ese nodo actúa como compuerta de seguridad
+(si la respuesta deja de ser administrativa, corta la gestión del cupo y deriva), y el
+registro autoritativo sigue siendo el backend.
+
+`tests/n8n.test.mjs` valida los siete flujos sin levantar n8n: conexiones íntegras, ningún
+nodo huérfano, cada sub-flujo existe, cada URL corresponde a una ruta declarada de la API,
+ningún flujo llama a una ruta que apruebe y ninguna clave viaja escrita en el JSON.
+
 ```bash
 npm run n8n:levantar    # usa la instancia de Desktop\VSC\n8n-local
 npm run panel
-# http://localhost:5678 → Import from File → n8n/flujo-vigia-cupos.json → activar
+# http://localhost:5678 → Import from File → los 7 archivos de n8n/ → activar
 ```
 
 Ver [`n8n/README.md`](n8n/README.md) y [`REQUIREMENTS.md`](REQUIREMENTS.md).
@@ -387,7 +555,13 @@ scripts/             extractor de PDF a JSON, cero dependencias
 src/config.mjs       configuración única, validada al arrancar
 src/datos/           carga de fuentes reales + generador de cohorte calibrada
 src/dominio/         motor determinista: elegibilidad, orden, pasaporte, equidad
-src/agentes/         cliente de Claude (+ modo MOCK), equipo y ciclo agentivo
+  ├ reglas.mjs       elegibilidad, orden, pasaporte, huella de evidencia
+  ├ agenda.mjs       bloques de 30 min, cola de suplencia, calendario
+  └ equidad.mjs      auditoría territorial contra un indicador externo
+src/agentes/         equipo, ciclo agentivo y adaptadores de proveedor
+  ├ cliente.mjs      enrutador de proveedor + modo MOCK determinista
+  ├ equipo.mjs       prompts, catálogo de herramientas, allowlist, ciclo
+  └ proveedores/     ollama.mjs · anthropic.mjs (misma interfaz, dos dialectos)
 src/motor/           orquestador transaccional, compuerta humana, ronda
 src/api/             servidor sin dependencias + sesión interactiva del panel
   ├ servidor.mjs     rutas, cabeceras de seguridad, CORS, techo por IP, estáticos
@@ -396,13 +570,15 @@ src/api/             servidor sin dependencias + sesión interactiva del panel
   ├ bandejas.mjs     reparto por Servicio y carga, reserva y escalamiento
   └ eventos.mjs      bus SSE al panel + empujón minimizado a n8n
 src/debug.mjs        parámetros acotados del modo debug
-n8n/                 agente de vigilancia (flujo importable + guía)
+docs/                referentes internacionales: qué se extrajo y qué se descartó
+n8n/                 vigía + un flujo por agente + orquestador (7 importables)
+  └ agentes/         capacidad, emparejamiento, barreras, preconsulta, equidad
 web/                 panel sin build: 1 CSS + módulos ES, cero recursos externos
   ├ estilos.css      sistema de diseño (tokens portados de CUPO-K)
   ├ js/app.js        registro de módulos, cabecera, navegación, tiempo real
   ├ js/graficos.js   SVG en línea, sin librerías
-  └ js/vistas/       una por sección: operación, bandeja, panorama, equidad…
-tests/               56 pruebas: reglas, cumplimiento, debug, reparto y servidor
+  └ js/vistas/       una por sección: operación, traza, agenda, bandeja, equidad…
+tests/               117 pruebas: reglas, agenda, traza, proveedor, cumplimiento, n8n
 ```
 
 ---

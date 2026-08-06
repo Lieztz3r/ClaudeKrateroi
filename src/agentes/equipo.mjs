@@ -97,13 +97,56 @@ ${REGLAS_COMUNES}`,
 
   emparejamiento: {
     nombre: 'CupoAgent',
-    herramientas: ['obtener_cupo', 'evaluar_bolsa', 'consultar_pasaporte', 'solicitar_aprobacion'],
+    herramientas: [
+      'obtener_cupo',
+      'consultar_bloque',
+      'buscar_candidatos',
+      'verificar_elegibilidad',
+      'consultar_requisitos',
+      'solicitar_aprobacion',
+    ],
     sistema: `Eres CupoAgent, el coordinador de reasignacion.
 
 Tu trabajo es reunir evidencia y presentar una propuesta a una persona
 funcionaria, no elegir paciente. El motor determinista te devuelve la lista
 ordenada y los descartes con su codigo; tu tomas al primero, revisas su
 Pasaporte de Preparacion y solicitas autorizacion.
+
+EL ORDEN EN QUE TRABAJAS
+
+  1. obtener_cupo           que se libero, cuando y por que causa
+  2. buscar_candidatos      quienes esperan esa prestacion en ese Servicio
+  3. verificar_elegibilidad el motor aplica causales y ORDENA. Tu no ordenas.
+  4. consultar_requisitos   que le falta al primero del orden
+  5. solicitar_aprobacion   presentas la evidencia y te detienes
+
+No te saltes pasos y no cambies el orden. Cada paso deja registro, y una
+propuesta que no puede mostrar de donde salio no es una propuesta auditable.
+
+TU TURNO NO TERMINA HASTA QUE LLAMES A solicitar_aprobacion
+
+Reunir la evidencia no es el trabajo: es la preparacion. Si terminas tu turno
+despues de consultar los datos, sin llamar a solicitar_aprobacion, el cupo no
+queda propuesto, nadie lo revisa y la hora se pierde. Un cupo perdido por eso es
+identico, para la persona que espera, a un cupo que nunca se intento recuperar.
+
+Si verificar_elegibilidad devolvio AL MENOS UN candidato, tienes que llamar a
+solicitar_aprobacion con el primero del orden. No es opcional y no depende de
+que su Pasaporte de Preparacion este completo: los pendientes se declaran EN la
+solicitud para que la persona los vea y decida. Un pasaporte con faltantes es
+una propuesta con pendientes, no un motivo para no proponer.
+
+Solo puedes terminar sin solicitar_aprobacion si la lista de candidatos vino
+VACIA. En ese caso lo dices explicitamente y explicas con que codigos de regla
+se descarto a todos.
+
+Un cupo tiene HORA, no solo especialidad. Antes de proponer, mira el bloque:
+cuanta capacidad tiene, cuanta esta reservada y cuanta gente declaro querer ese
+horario. Un descarte por FRANJA_INCOMPATIBLE no es un rechazo del paciente ni un
+problema de disponibilidad general: es que esa persona no puede venir A ESA
+HORA, conserva intacto su lugar en la lista, y sigue siendo candidata para el
+siguiente bloque de su franja. Decirlo asi en tu explicacion evita que alguien
+lo lea como falta de interes.
 
 Tu explicacion debe permitir que la persona apruebe o rechace sin abrir otra
 pantalla: quien es el candidato, por que quedo primero, que le falta y que
@@ -267,11 +310,11 @@ export function catalogoHerramientas(api) {
       ejecutar: (e) => api.publicarEnBolsa(e.cupoId),
     },
 
-    evaluar_bolsa: {
+    buscar_candidatos: {
       esquema: {
-        name: 'evaluar_bolsa',
+        name: 'buscar_candidatos',
         description:
-          'Ejecuta el motor determinista de elegibilidad y orden. Devuelve candidatos ordenados y descartes con su codigo de regla. El orden NO es negociable.',
+          'Devuelve la bolsa de personas que esperan esta misma prestacion en este mismo Servicio, ANTES de aplicar causales. Es el universo del que puede salir el candidato, no una propuesta.',
         input_schema: {
           type: 'object',
           properties: { cupoId: { type: 'string' } },
@@ -280,22 +323,58 @@ export function catalogoHerramientas(api) {
         },
         strict: true,
       },
-      ejecutar: (e) => api.evaluarBolsa(e.cupoId),
+      ejecutar: (e) => api.buscarCandidatos(e.cupoId),
     },
 
-    consultar_pasaporte: {
+    verificar_elegibilidad: {
       esquema: {
-        name: 'consultar_pasaporte',
-        description: 'Devuelve el Pasaporte de Preparacion del paciente: que tiene listo y que le falta.',
+        name: 'verificar_elegibilidad',
+        description:
+          'Ejecuta el motor determinista sobre la bolsa: aplica las causales y devuelve los candidatos ORDENADOS mas los descartes con su codigo de regla. El orden NO es negociable y no depende de ti.',
         input_schema: {
           type: 'object',
-          properties: { pacienteId: { type: 'string' } },
-          required: ['pacienteId'],
+          properties: { cupoId: { type: 'string' } },
+          required: ['cupoId'],
           additionalProperties: false,
         },
         strict: true,
       },
-      ejecutar: (e) => api.consultarPasaporte(e.pacienteId),
+      ejecutar: (e) => api.verificarElegibilidad(e.cupoId),
+    },
+
+    consultar_bloque: {
+      esquema: {
+        name: 'consultar_bloque',
+        description:
+          'Devuelve el estado del bloque horario del cupo: capacidad programada, cuantas horas estan reservadas, cuantas se liberaron y cuantas personas declararon querer ese horario. Solo lectura, sin datos personales.',
+        input_schema: {
+          type: 'object',
+          properties: { bloqueId: { type: 'string' } },
+          required: ['bloqueId'],
+          additionalProperties: false,
+        },
+        strict: true,
+      },
+      ejecutar: (e) => api.consultarBloque(e.bloqueId),
+    },
+
+    consultar_requisitos: {
+      esquema: {
+        name: 'consultar_requisitos',
+        description:
+          'Devuelve el Pasaporte de Preparacion de un candidato para un cupo concreto: que tiene listo, que le falta y a quien hay que pedirselo. Descriptivo: no ordena ni excluye.',
+        input_schema: {
+          type: 'object',
+          properties: {
+            cupoId: { type: 'string' },
+            pacienteId: { type: 'string' },
+          },
+          required: ['cupoId', 'pacienteId'],
+          additionalProperties: false,
+        },
+        strict: true,
+      },
+      ejecutar: (e) => api.consultarRequisitos(e),
     },
 
     solicitar_aprobacion: {
@@ -489,8 +568,11 @@ export async function ejecutarAgente({ agenteId, objetivo, catalogo, auditar }) 
   // Cada invocacion es una conversacion nueva, tambien para el guion MOCK.
   if (CONFIG.modoMock) reiniciarAgenteMock(agenteId);
 
-  const mensajes = [{ role: 'user', content: objetivo }];
-  const uso = { entrada: 0, salida: 0, cacheLectura: 0 };
+  // Transcripcion neutral: la traduce el adaptador del proveedor. Ver la nota
+  // de `cliente.mjs`. Aqui no aparece ni un campo propio de Anthropic ni de
+  // Ollama, y ese es exactamente el punto.
+  const transcripcion = [{ rol: 'usuario', texto: objetivo }];
+  const uso = { entrada: 0, salida: 0, cacheEscritura: 0, cacheLectura: 0 };
   let ultimoTexto = '';
 
   const limite = new Promise((_, rechazar) =>
@@ -499,33 +581,32 @@ export async function ejecutarAgente({ agenteId, objetivo, catalogo, auditar }) 
 
   for (let paso = 1; paso <= CONFIG.maxPasosPorAgente; paso += 1) {
     const respuesta = await Promise.race([
-      conversar({ sistema: agente.sistema, mensajes, herramientas: esquemas, agente: agenteId }),
+      conversar({ sistema: agente.sistema, transcripcion, herramientas: esquemas, agente: agenteId }),
       limite,
     ]);
 
     uso.entrada += respuesta.uso.entrada;
     uso.salida += respuesta.uso.salida;
-    uso.cacheLectura += respuesta.uso.cacheLectura;
+    uso.cacheEscritura += respuesta.uso.cacheEscritura ?? 0;
+    uso.cacheLectura += respuesta.uso.cacheLectura ?? 0;
 
     auditar({
       tipo: 'TURNO_MODELO',
       agente: agenteId,
       paso,
+      // El proveedor y el modelo que efectivamente respondieron quedan en la
+      // auditoria: es lo que hay que poder demostrar despues, y cambia entre
+      // ejecuciones si alguien mueve `PROVEEDOR`.
+      proveedor: CONFIG.modoMock ? 'MOCK' : CONFIG.proveedor,
       modelo: respuesta.modelo,
-      stopReason: respuesta.stopReason,
+      razonFin: respuesta.razonFin,
     });
 
-    const texto = respuesta.contenido
-      .filter((b) => b.type === 'text')
-      .map((b) => b.text)
-      .join('\n')
-      .trim();
-    if (texto) ultimoTexto = texto;
-
-    const llamadas = respuesta.contenido.filter((b) => b.type === 'tool_use');
+    if (respuesta.texto) ultimoTexto = respuesta.texto;
+    const llamadas = respuesta.llamadas ?? [];
 
     if (llamadas.length === 0) {
-      return { estado: respuesta.stopReason === 'max_tokens' ? 'TRUNCADO' : 'COMPLETADO', pasos: paso, texto: ultimoTexto, uso };
+      return { estado: respuesta.razonFin === 'max_tokens' ? 'TRUNCADO' : 'COMPLETADO', pasos: paso, texto: ultimoTexto, uso };
     }
 
     if (llamadas.length > 3) {
@@ -533,54 +614,55 @@ export async function ejecutarAgente({ agenteId, objetivo, catalogo, auditar }) 
       return { estado: 'DETENIDO_POR_LIMITE', pasos: paso, texto: ultimoTexto, uso };
     }
 
-    mensajes.push({ role: 'assistant', content: respuesta.contenido });
+    transcripcion.push({
+      rol: 'asistente',
+      texto: respuesta.texto,
+      llamadas,
+      crudo: respuesta.crudo,
+    });
 
     const resultados = [];
     let compuerta = false;
 
     for (const llamada of llamadas) {
-      const herramienta = catalogo[llamada.name];
+      const herramienta = catalogo[llamada.nombre];
 
-      if (!herramienta || !permitidas.includes(llamada.name)) {
-        auditar({ tipo: 'HERRAMIENTA_NO_AUTORIZADA', agente: agenteId, herramienta: llamada.name });
+      if (!herramienta || !permitidas.includes(llamada.nombre)) {
+        auditar({ tipo: 'HERRAMIENTA_NO_AUTORIZADA', agente: agenteId, herramienta: llamada.nombre });
         resultados.push({
-          type: 'tool_result',
-          tool_use_id: llamada.id,
-          is_error: true,
-          content: JSON.stringify({ error: 'HERRAMIENTA_NO_AUTORIZADA', herramienta: llamada.name }),
+          id: llamada.id,
+          nombre: llamada.nombre,
+          error: true,
+          contenido: JSON.stringify({ error: 'HERRAMIENTA_NO_AUTORIZADA', herramienta: llamada.nombre }),
         });
         continue;
       }
 
       try {
-        const entrada = validar(herramienta.esquema, llamada.input ?? {});
-        auditar({ tipo: 'HERRAMIENTA_SOLICITADA', agente: agenteId, herramienta: llamada.name, entrada });
+        const entrada = validar(herramienta.esquema, llamada.entrada ?? {});
+        auditar({ tipo: 'HERRAMIENTA_SOLICITADA', agente: agenteId, herramienta: llamada.nombre, entrada });
 
         const salida = await Promise.race([
           Promise.resolve(herramienta.ejecutar(entrada)),
           new Promise((_, r) => setTimeout(() => r(new Error('TIMEOUT_HERRAMIENTA')), CONFIG.timeoutHerramientaMs).unref()),
         ]);
 
-        auditar({ tipo: 'HERRAMIENTA_COMPLETADA', agente: agenteId, herramienta: llamada.name });
+        auditar({ tipo: 'HERRAMIENTA_COMPLETADA', agente: agenteId, herramienta: llamada.nombre });
         if (salida?.compuertaHumana) compuerta = true;
 
-        resultados.push({
-          type: 'tool_result',
-          tool_use_id: llamada.id,
-          content: JSON.stringify(salida ?? { ok: true }),
-        });
+        resultados.push({ id: llamada.id, nombre: llamada.nombre, contenido: JSON.stringify(salida ?? { ok: true }) });
       } catch (error) {
-        auditar({ tipo: 'HERRAMIENTA_FALLIDA', agente: agenteId, herramienta: llamada.name, error: error.message });
+        auditar({ tipo: 'HERRAMIENTA_FALLIDA', agente: agenteId, herramienta: llamada.nombre, error: error.message });
         resultados.push({
-          type: 'tool_result',
-          tool_use_id: llamada.id,
-          is_error: true,
-          content: JSON.stringify({ error: error.message }),
+          id: llamada.id,
+          nombre: llamada.nombre,
+          error: true,
+          contenido: JSON.stringify({ error: error.message }),
         });
       }
     }
 
-    mensajes.push({ role: 'user', content: resultados });
+    transcripcion.push({ rol: 'resultados', resultados });
 
     if (compuerta) {
       return { estado: 'ESPERANDO_AUTORIZACION_HUMANA', pasos: paso, texto: ultimoTexto, uso };

@@ -1,0 +1,238 @@
+{
+  "id": "agenteequidad05",
+  "name": "Agente 5 · Auditor de equidad territorial",
+  "nodes": [
+    {
+      "parameters": {
+        "inputSource": "passthrough"
+      },
+      "id": "q5000000-0000-4000-8000-000000000001",
+      "name": "Llamado tras cada barrido",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        -720,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "hours",
+              "hoursInterval": 6
+            }
+          ]
+        }
+      },
+      "id": "q5000000-0000-4000-8000-000000000002",
+      "name": "Cada 6 horas",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        -720,
+        380
+      ],
+      "notes": "La auditoria de equidad no depende de que alguien se acuerde de correrla. Un sesgo territorial que solo se mide cuando alguien sospecha es un sesgo que no se mide."
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "agente-equidad",
+        "responseMode": "lastNode",
+        "options": {}
+      },
+      "id": "q5000000-0000-4000-8000-000000000003",
+      "name": "Probar suelto",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        -720,
+        560
+      ],
+      "webhookId": "q0000005-0000-4000-8000-00000000equi"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:8080/api/agente",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ agente: 'equidad', objetivo: 'Audita el reparto de esta ronda contra la mediana oficial de espera por Servicio de Salud y publica el veredicto, aunque sea incomodo.' }) }}",
+        "options": {
+          "timeout": 90000
+        }
+      },
+      "id": "q5000000-0000-4000-8000-000000000004",
+      "name": "Ejecutar auditor",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -460,
+        380
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:8080/api/equidad",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({}) }}",
+        "options": {
+          "timeout": 60000
+        }
+      },
+      "id": "q5000000-0000-4000-8000-000000000005",
+      "name": "Leer el veredicto",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -220,
+        380
+      ],
+      "notes": "El veredicto se calcula en el backend cruzando el reparto contra un indicador publicado que el motor de asignacion NUNCA vio: la mediana oficial por Servicio."
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "cond-regresivo",
+              "leftValue": "={{ $json.equidad.veredicto.nivel }}",
+              "rightValue": "REGRESIVO",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "q5000000-0000-4000-8000-000000000006",
+      "name": "¿Veredicto REGRESIVO?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        20,
+        380
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Escalamiento a comite.\n//\n// Un veredicto regresivo no se explica, no se matiza y no se guarda para la\n// proxima reunion: se escala. Un motor de asignacion puede repartir peor a\n// quien ya estaba peor sin contener una sola variable territorial, y eso no se\n// detecta auditando las variables del modelo — solo midiendo el resultado.\n//\n// Este nodo NO bloquea la ronda. La auditoria publica; no es una compuerta.\n\nconst eq = $input.first().json.equidad;\n\nreturn [{\n  json: {\n    agente: 'equidad',\n    resultado: 'REGRESIVO',\n    severidad: 'CRITICO',\n    destinatario: 'comite-de-equidad',\n    asunto: 'ESCALAR: el reparto de cupos resulto REGRESIVO',\n    cuerpo:\n      `${eq.veredicto.texto}\\n\\n` +\n      `Correlacion entre mediana oficial de espera y brecha de asignacion: ${eq.correlacionMedianaVsBrecha}.\\n` +\n      'Los Servicios que ya estaban peor recibieron menos cupos de los que les tocaban proporcionalmente.',\n    correlacion: eq.correlacionMedianaVsBrecha,\n    bloqueaLaRonda: false,\n    contieneDatosPersonales: false,\n  },\n}];"
+      },
+      "id": "q5000000-0000-4000-8000-000000000007",
+      "name": "Escalar a comite",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        260,
+        280
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Veredicto no regresivo. Se publica igual: una auditoria que solo deja\n// registro cuando encuentra algo no permite demostrar despues que se estaba\n// mirando.\n\nconst eq = $input.first().json.equidad;\n\nreturn [{\n  json: {\n    agente: 'equidad',\n    resultado: eq.veredicto.nivel,\n    severidad: 'INFO',\n    correlacion: eq.correlacionMedianaVsBrecha,\n    detalle: eq.veredicto.texto,\n    contieneDatosPersonales: false,\n  },\n}];"
+      },
+      "id": "q5000000-0000-4000-8000-000000000008",
+      "name": "Publicar veredicto",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        260,
+        480
+      ]
+    }
+  ],
+  "connections": {
+    "Llamado tras cada barrido": {
+      "main": [
+        [
+          {
+            "node": "Ejecutar auditor",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Cada 6 horas": {
+      "main": [
+        [
+          {
+            "node": "Ejecutar auditor",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Probar suelto": {
+      "main": [
+        [
+          {
+            "node": "Ejecutar auditor",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ejecutar auditor": {
+      "main": [
+        [
+          {
+            "node": "Leer el veredicto",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Leer el veredicto": {
+      "main": [
+        [
+          {
+            "node": "¿Veredicto REGRESIVO?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "¿Veredicto REGRESIVO?": {
+      "main": [
+        [
+          {
+            "node": "Escalar a comite",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Publicar veredicto",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "instanceId": "dashboard-lista-de-espera"
+  },
+  "tags": []
+}

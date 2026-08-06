@@ -11,6 +11,8 @@ import { api, conectarEventos, fijarFuncionario, funcionarioActivo, funcionarioG
 import { $, $$, anunciar, aviso, esc, icono, iniciales, n } from './ui.js';
 
 import * as operacion from './vistas/operacion.js';
+import * as traza from './vistas/traza.js';
+import * as agenda from './vistas/agenda.js';
 import * as bandeja from './vistas/bandeja.js';
 import * as panorama from './vistas/panorama.js';
 import * as equidad from './vistas/equidad.js';
@@ -27,6 +29,22 @@ const MODULOS = [
     icono: 'bandeja',
     render: operacion.render,
     cuenta: (e) => e.cupos.filter((c) => c.estado === 'EN_BOLSA' || c.estado === 'LIBERADO').length,
+  },
+  {
+    id: 'traza',
+    nombre: 'Traza del agente',
+    descripcion: 'Input, herramientas, output',
+    icono: 'chispa',
+    render: traza.render,
+    cuenta: (e) => e.traza?.llamadas.length || null,
+  },
+  {
+    id: 'agenda',
+    nombre: 'Agenda',
+    descripcion: 'Calendario y cola por bloque',
+    icono: 'calendario',
+    render: agenda.render,
+    cuenta: (e) => e.agenda?.liberados || null,
   },
   {
     id: 'bandeja',
@@ -199,7 +217,7 @@ function pintar(e) {
 
   const modo = $('#badgeModo');
   modo.className = 'badge ' + (e.modo === 'MOCK' ? 'badge-warning' : 'badge-ok');
-  modo.lastElementChild.textContent = e.modo === 'MOCK' ? 'MOCK · sin red' : 'CLAUDE · ' + e.modelo;
+  modo.lastElementChild.textContent = e.modo === 'MOCK' ? 'MOCK · sin red' : e.modo + ' · ' + e.modelo;
 
   pintarFlujo(e);
   montarNavegacion();

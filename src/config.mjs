@@ -101,23 +101,87 @@ function leerFuncionarios(serviciosSalud) {
 
 const serviciosSalud = lista('SERVICIOS_SALUD', 'M. Norte,M. Occidente,M. Central,M. Oriente,M. Sur,M. Sur Oriente');
 
+// -- Proveedor del modelo -----------------------------------------------------
+//
+// Un solo lugar decide quien atiende las llamadas de los agentes. Cambiar de
+// proveedor es cambiar una variable de entorno; no se toca ni una linea de
+// `equipo.mjs`, ni las herramientas, ni el motor de reglas.
+//
+// Cada proveedor declara su clave, su modelo por defecto y su URL base. La
+// clave nunca sale de este proceso: no viaja al navegador ni a n8n, y hay una
+// prueba que verifica que el estado del panel no la exponga.
+export const PROVEEDORES = Object.freeze({
+  anthropic: {
+    nombre: 'ANTHROPIC',
+    variableClave: 'ANTHROPIC_API_KEY',
+    modeloPorDefecto: 'claude-opus-5',
+    urlPorDefecto: 'https://api.anthropic.com',
+    variableModelo: 'CLAUDE_MODEL',
+    variableUrl: 'ANTHROPIC_BASE_URL',
+  },
+  ollama: {
+    nombre: 'OLLAMA',
+    variableClave: 'OLLAMA_API_KEY',
+    // gpt-oss:120b es el equilibrio razonable para esta carga: llamadas a
+    // herramientas con esquema estricto y textos cortos de justificacion. Para
+    // razonamiento mas exigente, `qwen3.5:397b` o `kimi-k2.6` en la misma nube.
+    modeloPorDefecto: 'gpt-oss:120b',
+    urlPorDefecto: 'https://ollama.com',
+    variableModelo: 'OLLAMA_MODEL',
+    variableUrl: 'OLLAMA_BASE_URL',
+  },
+});
+
+// Por defecto ANTHROPIC. La postulacion al Claude Impact Lab exige una captura
+// de la consola de Anthropic con modelo, fecha, solicitudes y tokens: con otro
+// proveedor las llamadas son igual de reales, pero en esa consola no aparece
+// nada que capturar. El adaptador de Ollama sigue disponible con PROVEEDOR=ollama.
+const proveedorPedido = (env.PROVEEDOR ?? 'anthropic').trim().toLowerCase();
+const proveedorActivo = proveedorPedido in PROVEEDORES ? proveedorPedido : 'anthropic';
+const definicion = PROVEEDORES[proveedorActivo];
+
+const claveActiva = (env[definicion.variableClave] ?? '').trim();
+const modeloActivo = (env[definicion.variableModelo] ?? definicion.modeloPorDefecto).trim();
+const urlActiva = (env[definicion.variableUrl] ?? definicion.urlPorDefecto).trim();
+
 export const CONFIG = Object.freeze({
-  // -- Claude ---------------------------------------------------------------
+  // -- Proveedor del modelo -------------------------------------------------
   //
-  // El identificador del modelo vive en una sola variable. No se replica en
-  // ningun otro archivo: cada ejecucion registra en la auditoria el modelo que
-  // efectivamente respondio, que es lo que hay que poder demostrar despues.
-  modelo: env.CLAUDE_MODEL ?? 'claude-opus-5',
-  apiKey: env.ANTHROPIC_API_KEY ?? '',
-  urlApi: env.ANTHROPIC_BASE_URL ?? 'https://api.anthropic.com',
+  // El equipo de agentes no depende de un proveedor concreto. `PROVEEDOR`
+  // elige quien atiende las llamadas y el resto del sistema no cambia: mismas
+  // herramientas, misma allowlist, misma validacion de entradas, misma
+  // compuerta humana. Lo unico que varia es el adaptador de `src/agentes/
+  // proveedores/`.
+  //
+  // Por defecto OLLAMA, contra la nube de ollama.com. Sin clave el sistema no
+  // falla: cae a guiones deterministas, porque la demo tiene que poder correr
+  // sin red y las pruebas no deben gastar tokens.
+  proveedor: proveedorActivo,
+  /** Etiqueta del modo de operacion: MOCK, OLLAMA o ANTHROPIC. */
+  modo: env.MODO_MOCK === 'true' || !claveActiva ? 'MOCK' : definicion.nombre,
+  modelo: modeloActivo,
+  apiKey: claveActiva,
+  urlApi: urlActiva,
+  modoMock: env.MODO_MOCK === 'true' || !claveActiva,
 
-  // Sin API key el sistema no falla: cae a respuestas deterministas. La demo
-  // tiene que poder correr sin red, y las pruebas no deben gastar tokens.
-  modoMock: env.MODO_MOCK === 'true' || !env.ANTHROPIC_API_KEY,
-
-  // Esfuerzo del modelo. El emparejamiento es una tarea de coordinacion, no de
-  // razonamiento profundo: 'medium' basta y mantiene la latencia de demo baja.
+  /**
+   * Pensamiento explicito del modelo.
+   *
+   * En Anthropic es el nivel de esfuerzo (`low|medium|high|max`). En Ollama es
+   * el parametro `think`, que solo aceptan los modelos de razonamiento: por eso
+   * NO se envia salvo que se declare `OLLAMA_PENSAR`. Mandarselo a un modelo
+   * que no lo soporta es un 400, no una degradacion silenciosa.
+   */
   esfuerzo: env.CLAUDE_ESFUERZO ?? 'medium',
+  pensar: (env.OLLAMA_PENSAR ?? '').trim().toLowerCase(),
+
+  /**
+   * Temperatura de los agentes. Cero por decision, no por gusto: dos rondas con
+   * la misma entrada deben producir la misma propuesta, porque la auditoria
+   * tiene que poder reproducirse. La creatividad del modelo aqui no es una
+   * ventaja, es una fuente de variacion no explicable.
+   */
+  temperatura: Number.isFinite(Number(env.OLLAMA_TEMPERATURA)) ? Number(env.OLLAMA_TEMPERATURA) : 0,
 
   // -- Limites de autonomia -------------------------------------------------
   //
@@ -188,6 +252,9 @@ export const CONFIG = Object.freeze({
 /** Esfuerzos que la API acepta. Uno fuera de la lista es un error de arranque. */
 const ESFUERZOS = new Set(['low', 'medium', 'high', 'max']);
 
+/** Valores admitidos por el parametro `think` de Ollama. Vacio = no se envia. */
+const PENSAMIENTOS = new Set(['', 'false', 'true', 'low', 'medium', 'high']);
+
 /**
  * Valida la configuracion y aborta si algo esta mal.
  *
@@ -209,8 +276,30 @@ export function validarConfiguracion() {
     errores.push(`CLAUDE_ESFUERZO invalido: "${CONFIG.esfuerzo}". Valores: ${[...ESFUERZOS].join(', ')}.`);
   }
 
+  if (env.PROVEEDOR && !(env.PROVEEDOR.trim().toLowerCase() in PROVEEDORES)) {
+    errores.push(`PROVEEDOR invalido: "${env.PROVEEDOR}". Valores: ${Object.keys(PROVEEDORES).join(', ')}.`);
+  }
+
+  if (!PENSAMIENTOS.has(CONFIG.pensar)) {
+    errores.push(`OLLAMA_PENSAR invalido: "${CONFIG.pensar}". Valores: false, true, low, medium, high, o sin declarar.`);
+  }
+
+  if (!Number.isFinite(CONFIG.temperatura) || CONFIG.temperatura < 0 || CONFIG.temperatura > 2) {
+    errores.push(`OLLAMA_TEMPERATURA invalida: "${env.OLLAMA_TEMPERATURA}". Debe estar entre 0 y 2.`);
+  }
+
   if (!CONFIG.modoMock && !CONFIG.modelo) {
-    errores.push('CLAUDE_MODEL vacio con ANTHROPIC_API_KEY presente: no hay modelo al que llamar.');
+    const d = PROVEEDORES[CONFIG.proveedor];
+    errores.push(`${d.variableModelo} vacio con ${d.variableClave} presente: no hay modelo al que llamar.`);
+  }
+
+  try {
+    const u = new URL(CONFIG.urlApi);
+    if (!['http:', 'https:'].includes(u.protocol)) {
+      errores.push(`${PROVEEDORES[CONFIG.proveedor].variableUrl} debe ser http o https: "${CONFIG.urlApi}".`);
+    }
+  } catch {
+    errores.push(`${PROVEEDORES[CONFIG.proveedor].variableUrl} no es una URL valida: "${CONFIG.urlApi}".`);
   }
 
   for (const origen of CONFIG.origenesPermitidos) {
@@ -259,8 +348,11 @@ export function validarConfiguracion() {
   return true;
 }
 
-/** Aborta si falta algo indispensable para operar contra la API real. */
+/** Describe con que proveedor y modelo va a operar el equipo de agentes. */
 export function verificarConfiguracion() {
-  if (CONFIG.modoMock) return { modo: 'MOCK', motivo: CONFIG.apiKey ? 'MODO_MOCK=true' : 'sin ANTHROPIC_API_KEY' };
-  return { modo: 'CLAUDE', modelo: CONFIG.modelo };
+  const d = PROVEEDORES[CONFIG.proveedor];
+  if (CONFIG.modoMock) {
+    return { modo: 'MOCK', motivo: CONFIG.apiKey ? 'MODO_MOCK=true' : `sin ${d.variableClave}` };
+  }
+  return { modo: d.nombre, modelo: CONFIG.modelo, url: CONFIG.urlApi };
 }

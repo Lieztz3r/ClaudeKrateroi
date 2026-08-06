@@ -162,6 +162,28 @@ test('lo que se empuja fuera del proceso no lleva datos de personas', () => {
   assert.equal(salida.anidado.cupoId, 'C-1');
 });
 
+test('el veredicto de equidad viaja en el estado, no solo en su propia respuesta', async () => {
+  // Regresion de un fallo que no se ve en el codigo, solo en pantalla: el panel
+  // se repinta entero ante cualquier evento en tiempo real —incluido el que
+  // publica la propia auditoria—, asi que un resultado que viviera unicamente
+  // en el DOM aparecia y se borraba medio segundo despues.
+  //
+  // La condicion que lo impide es que el veredicto sea DERIVABLE DEL ESTADO.
+  sesion.reiniciar({ pacientes: 300 });
+  assert.equal(sesion.estado().equidad, null, 'una ronda nueva no arrastra el veredicto de la anterior');
+
+  const auditoria = await sesion.auditarEquidad();
+  const enEstado = sesion.estado().equidad;
+
+  assert.ok(enEstado, 'tras auditar, el estado tiene que traer el veredicto');
+  assert.equal(enEstado.veredicto.nivel, auditoria.veredicto.nivel);
+  assert.equal(enEstado.correlacionMedianaVsBrecha, auditoria.correlacionMedianaVsBrecha);
+  assert.ok(Array.isArray(enEstado.servicios) && enEstado.servicios.length > 0);
+
+  // Y sobrevive a releer el estado, que es lo que hace cada repintado.
+  assert.equal(sesion.estado().equidad.veredicto.nivel, auditoria.veredicto.nivel);
+});
+
 test('el estado que consume el panel no incluye ningun secreto', () => {
   sesion.reiniciar({ pacientes: 200 });
   const texto = JSON.stringify(sesion.estado());

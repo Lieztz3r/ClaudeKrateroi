@@ -209,12 +209,93 @@ function revisorDe(entrada, req) {
 
 // -- Rutas --------------------------------------------------------------------
 
+/**
+ * Agentes que se pueden invocar desde fuera del panel.
+ *
+ * El supervisor queda fuera: su unica herramienta util es `delegar`, y dejar
+ * que un proceso externo encadene agentes por dentro del modelo esconde
+ * justamente lo que el flujo de n8n existe para hacer visible.
+ */
+const AGENTES_EXPUESTOS = new Set(['capacidad', 'emparejamiento', 'barreras', 'preconsulta', 'equidad']);
+
+/**
+ * Contexto opcional que acompaña a una invocacion de agente.
+ *
+ * Lista blanca de cuatro campos de texto, todos recortados. No es un canal de
+ * datos: es el puente minimo para que el modo MOCK sepa sobre que cupo actua.
+ * Aceptar el objeto tal como llega convertiria este endpoint en una via para
+ * inyectar cualquier clave al guion del agente.
+ */
+function contextoDeAgente(bruto) {
+  if (!bruto || typeof bruto !== 'object' || Array.isArray(bruto)) return {};
+  const limpio = {};
+  for (const clave of ['cupoId', 'pacienteId', 'especialidad', 'textoPaciente']) {
+    if (typeof bruto[clave] === 'string' && bruto[clave].trim()) limpio[clave] = bruto[clave].trim().slice(0, 500);
+  }
+  return limpio;
+}
+
 const RUTAS = {
   /** Sonda de vida, para n8n y para cualquier supervisor de procesos. */
-  'GET /api/salud': () => ({ ok: true, modo: CONFIG.modoMock ? 'MOCK' : 'CLAUDE', ts: Date.now() }),
+  'GET /api/salud': () => ({ ok: true, modo: CONFIG.modo, modelo: CONFIG.modoMock ? null : CONFIG.modelo, ts: Date.now() }),
 
   'GET /api/estado': () => sesion.estado(),
   'GET /api/funcionarios': () => ({ funcionarios: bandejas.funcionarios() }),
+
+  /**
+   * Un cupo, solo con sus datos administrativos.
+   *
+   * Existe para que un flujo pueda decidir su siguiente nodo sin descargar el
+   * estado completo del panel —que son cientos de kilobytes— en cada paso.
+   */
+  'GET /api/cupo': (req, url) => {
+    const id = String(url.searchParams.get('id') ?? '').trim();
+    if (!id) throw new ErrorApi('CUPO_REQUERIDO', 'Falta el parametro id.', 400);
+    const cupo = sesion.cupo(id);
+    if (!cupo) throw new ErrorApi('CUPO_INEXISTENTE', `No existe el cupo ${id}.`, 404);
+    return cupo;
+  },
+
+  /**
+   * Calendario por bloques horarios.
+   *
+   * Va aparte de /api/estado a proposito: son ~1.300 bloques y no tienen por
+   * que viajar en cada sondeo del panel.
+   */
+  'GET /api/agenda': (req, url) =>
+    sesion.agenda({
+      dia: url.searchParams.get('dia') ?? undefined,
+      servicioSalud: url.searchParams.get('servicio') ?? undefined,
+      especialidad: url.searchParams.get('especialidad') ?? undefined,
+    }),
+
+  /**
+   * Ejecuta UN agente y devuelve lo que produjo.
+   *
+   * Es la superficie que consume cada flujo de n8n. Tres cosas que no cambian
+   * por venir de aqui, y que hay pruebas que lo verifican:
+   *
+   *  · el agente sigue viendo solo su allowlist de herramientas;
+   *  · toda entrada que proponga se valida contra su esquema;
+   *  · si abre una compuerta, la ejecucion se detiene y devuelve
+   *    ESPERANDO_AUTORIZACION_HUMANA. No existe aqui —ni en ninguna otra ruta—
+   *    forma de aprobar desde un proceso automatico.
+   *
+   * El supervisor no se expone: delega en otros agentes, y encadenar agentes es
+   * justamente lo que hace el flujo de n8n de forma visible y auditable.
+   */
+  'POST /api/agente': async (req) => {
+    const { agente, objetivo, contexto } = await cuerpoJson(req);
+    const id = String(agente ?? '').trim();
+
+    if (!AGENTES_EXPUESTOS.has(id)) {
+      throw new ErrorApi('AGENTE_DESCONOCIDO', `Agentes disponibles: ${[...AGENTES_EXPUESTOS].join(', ')}.`, 400);
+    }
+    const tarea = String(objetivo ?? '').trim();
+    if (tarea.length < 10) throw new ErrorApi('OBJETIVO_REQUERIDO', 'Falta un objetivo de al menos 10 caracteres.', 400);
+
+    return sesion.correrAgente(id, tarea.slice(0, 2000), contextoDeAgente(contexto));
+  },
 
   'POST /api/reiniciar': async (req) => {
     const { pacientes } = await cuerpoJson(req);
@@ -305,6 +386,15 @@ const RUTAS = {
   },
 };
 
+/**
+ * Rutas declaradas, como `METODO /ruta`.
+ *
+ * Se exporta para que una prueba compruebe que ningun flujo de n8n apunte a un
+ * endpoint que no existe. Un flujo que llama a una ruta inexistente no falla al
+ * importarse: falla en la demo.
+ */
+export const rutas = () => [...Object.keys(RUTAS), 'GET /api/eventos'];
+
 // -- Servidor -----------------------------------------------------------------
 
 export const servidor = createServer(async (req, res) => {
@@ -344,7 +434,17 @@ export const servidor = createServer(async (req, res) => {
           const contenido = await readFile(estatico.archivo);
           res.writeHead(200, {
             'content-type': estatico.tipo,
-            'cache-control': 'no-cache',
+            // `no-store`, no `no-cache`. Este panel no tiene build ni nombres
+            // de archivo con hash, asi que un JS servido desde la cache del
+            // navegador es codigo viejo corriendo contra un backend nuevo — y
+            // se manifiesta como un fallo de comportamiento que no existe en el
+            // repositorio. Ya paso una vez con la vista de equidad: el arreglo
+            // estaba puesto y la pestaña seguia ejecutando la version anterior.
+            //
+            // `no-cache` obliga a revalidar, pero sin ETag ni Last-Modified la
+            // revalidacion depende de la heuristica del navegador. En localhost,
+            // con archivos de kilobytes, no almacenar no cuesta nada.
+            'cache-control': 'no-store',
             ...cabecerasSeguridad(),
           });
           return res.end(contenido);
@@ -358,18 +458,27 @@ export const servidor = createServer(async (req, res) => {
   } catch (error) {
     // Manejo central. Un error esperado sale con su codigo; uno inesperado sale
     // como 500 sin filtrar la traza, que es informacion util para quien ataca.
+    //
+    // Un fallo del PROVEEDOR del modelo se distingue de un fallo propio y sale
+    // como 502 con su codigo. Que "la cuenta no tiene creditos" llegue al panel
+    // como "Error interno del servidor" es media hora de diagnostico en el peor
+    // momento posible, y ademas es falso: el sistema funciona, el que no
+    // responde es un tercero.
     const esperado = error instanceof ErrorApi;
-    if (!esperado) console.error('[panel] error no controlado:', error);
+    const deProveedor = error?.name === 'ErrorProveedor';
+    if (!esperado && !deProveedor) console.error('[panel] error no controlado:', error);
+    else if (deProveedor) console.error(`[panel] ${error.codigo}: ${error.message}`);
+
     return json(
       res,
       {
         ok: false,
-        error: esperado ? error.codigo : 'ERROR_INTERNO',
-        mensaje: esperado ? error.message : 'Error interno del servidor.',
+        error: esperado ? error.codigo : deProveedor ? error.codigo : 'ERROR_INTERNO',
+        mensaje: esperado || deProveedor ? error.message : 'Error interno del servidor.',
         ruta: clave,
         ts: Date.now(),
       },
-      esperado ? error.http : 500,
+      esperado ? error.http : deProveedor ? 502 : 500,
       cors,
     );
   }

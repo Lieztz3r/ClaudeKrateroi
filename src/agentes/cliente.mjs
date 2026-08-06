@@ -1,86 +1,98 @@
 /**
- * Cliente de Claude para el equipo de agentes.
+ * Cliente de modelo del equipo de agentes.
  *
- * Dos modos, misma interfaz:
+ * Este archivo es un enrutador, no un cliente. Elige el adaptador segun
+ * `PROVEEDOR` y devuelve siempre la MISMA forma, para que `equipo.mjs` no sepa
+ * —ni pueda saber— con quien esta hablando:
  *
- *   CLAUDE  - SDK oficial de Anthropic, cargado de forma diferida.
- *   MOCK    - respuestas deterministas, sin red y sin dependencias.
+ *   OLLAMA     - ollama.com, `POST /api/chat`, tool calling nativo
+ *   ANTHROPIC  - SDK oficial, cargado de forma diferida
+ *   MOCK       - guiones deterministas, sin red y sin dependencias
  *
  * El modo MOCK no es un adorno. Es la contingencia de la demo (si la red del
  * recinto falla, el flujo completo sigue funcionando) y es lo que permite que
  * la suite de pruebas ejercite el ciclo agentivo entero sin gastar tokens ni
- * depender de que el modelo responda igual dos veces.
+ * depender de que un modelo responda igual dos veces.
+ *
+ * ── La transcripcion neutral ─────────────────────────────────────────────────
+ *
+ * Cada proveedor representa una conversacion con herramientas de forma
+ * distinta. En vez de convertir de un formato a otro —lo que obliga a elegir un
+ * proveedor como "el verdadero"— el ciclo del agente mantiene una
+ * transcripcion propia y cada adaptador la traduce a su dialecto:
+ *
+ *   { rol: 'usuario',    texto }
+ *   { rol: 'asistente',  texto, llamadas: [{id, nombre, entrada}], crudo? }
+ *   { rol: 'resultados', resultados: [{id, nombre, contenido, error}] }
+ *
+ * `crudo` lo usa Anthropic para devolver intactos los bloques de pensamiento
+ * con su firma. Ollama lo ignora.
  */
 
 import { CONFIG } from '../config.mjs';
+import * as ollama from './proveedores/ollama.mjs';
+import * as anthropic from './proveedores/anthropic.mjs';
 
-let clienteSdk = null;
+export { ErrorProveedor } from './proveedores/ollama.mjs';
 
-/** Carga el SDK solo cuando de verdad se va a llamar a la API. */
-async function sdk() {
-  if (!clienteSdk) {
-    const { default: Anthropic } = await import('@anthropic-ai/sdk');
-    clienteSdk = new Anthropic({ apiKey: CONFIG.apiKey, baseURL: CONFIG.urlApi });
-  }
-  return clienteSdk;
-}
-
-export class ErrorRechazo extends Error {
-  constructor(detalle) {
-    super(`Claude rechazo la solicitud (${detalle?.category ?? 'sin categoria'})`);
-    this.name = 'ErrorRechazo';
-    this.detalle = detalle;
-  }
-}
+const ADAPTADORES = Object.freeze({ ollama, anthropic });
 
 /**
- * Un turno de conversacion.
+ * Contador de facturacion del proceso.
+ *
+ * Existe para una cosa concreta: poder cotejar lo que hizo esta ejecucion
+ * contra lo que muestra la consola del proveedor. Si el numero de solicitudes o
+ * los tokens no cuadran, o hay llamadas que no pasan por aqui, o la captura no
+ * corresponde a esta corrida. Un informe de uso que no se puede verificar
+ * contra su fuente no es evidencia.
+ *
+ * Cuenta solo llamadas REALES: el modo MOCK no toca la red y no suma.
+ */
+const contador = {
+  llamadas: 0,
+  porAgente: {},
+  porModelo: {},
+  entrada: 0,
+  salida: 0,
+  cacheEscritura: 0,
+  cacheLectura: 0,
+  desde: null,
+};
+
+function contabilizar(agente, respuesta) {
+  contador.desde ??= new Date().toISOString();
+  contador.llamadas += 1;
+  contador.porAgente[agente] = (contador.porAgente[agente] ?? 0) + 1;
+  contador.porModelo[respuesta.modelo] = (contador.porModelo[respuesta.modelo] ?? 0) + 1;
+  contador.entrada += respuesta.uso.entrada ?? 0;
+  contador.salida += respuesta.uso.salida ?? 0;
+  contador.cacheEscritura += respuesta.uso.cacheEscritura ?? 0;
+  contador.cacheLectura += respuesta.uso.cacheLectura ?? 0;
+}
+
+/** Fotografia del uso acumulado. La consume `npm run evidencia`. */
+export const usoAcumulado = () => ({ ...contador, porAgente: { ...contador.porAgente }, porModelo: { ...contador.porModelo } });
+
+/**
+ * Un turno de conversacion, con el proveedor que corresponda.
  *
  * @param {object} params
  * @param {string} params.sistema        Prompt de sistema del agente
- * @param {Array<object>} params.mensajes
- * @param {Array<object>} params.herramientas  Esquemas de tools
+ * @param {Array<object>} params.transcripcion
+ * @param {Array<object>} params.herramientas  Esquemas de tools, formato canonico
  * @param {string} params.agente         Id del agente, para trazabilidad y mock
- * @returns {Promise<{contenido: Array<object>, stopReason: string, modelo: string, uso: object}>}
+ * @returns {Promise<{texto: string, llamadas: Array<object>, razonFin: string,
+ *   modelo: string, uso: object, crudo?: unknown}>}
  */
-export async function conversar({ sistema, mensajes, herramientas, agente }) {
-  if (CONFIG.modoMock) return respuestaMock({ mensajes, herramientas, agente });
+export async function conversar({ sistema, transcripcion, herramientas, agente }) {
+  if (CONFIG.modoMock) return respuestaMock({ herramientas, agente });
 
-  const cliente = await sdk();
+  const adaptador = ADAPTADORES[CONFIG.proveedor];
+  if (!adaptador) throw new Error(`Proveedor sin adaptador: ${CONFIG.proveedor}`);
 
-  const respuesta = await cliente.beta.messages.create({
-    model: CONFIG.modelo,
-    max_tokens: CONFIG.maxTokensSalida,
-    system: [{ type: 'text', text: sistema, cache_control: { type: 'ephemeral' } }],
-    tools: herramientas,
-    messages: mensajes,
-    thinking: { type: 'adaptive' },
-    output_config: { effort: CONFIG.esfuerzo },
-
-    // Los clasificadores de seguridad pueden declinar una solicitud. En un
-    // sistema de salud eso no puede traducirse en "la ronda se cayo": el
-    // reintento server-side devuelve la respuesta de un modelo de respaldo
-    // dentro de la misma llamada.
-    betas: ['server-side-fallback-2026-07-01'],
-    fallbacks: 'default',
-  });
-
-  // Se comprueba ANTES de leer contenido: en un rechazo el arreglo viene vacio
-  // o parcial, y un acceso directo a content[0] revienta.
-  if (respuesta.stop_reason === 'refusal') {
-    throw new ErrorRechazo(respuesta.stop_details);
-  }
-
-  return {
-    contenido: respuesta.content,
-    stopReason: respuesta.stop_reason,
-    modelo: respuesta.model,
-    uso: {
-      entrada: respuesta.usage?.input_tokens ?? 0,
-      salida: respuesta.usage?.output_tokens ?? 0,
-      cacheLectura: respuesta.usage?.cache_read_input_tokens ?? 0,
-    },
-  };
+  const respuesta = await adaptador.conversar({ sistema, transcripcion, herramientas, agente });
+  contabilizar(agente, respuesta);
+  return respuesta;
 }
 
 // -- Modo MOCK ----------------------------------------------------------------
@@ -89,7 +101,7 @@ export async function conversar({ sistema, mensajes, herramientas, agente }) {
  * Guiones deterministas por agente.
  *
  * Cada agente declara la secuencia de herramientas que invocaria. El motor de
- * reglas y la base de datos hacen el trabajo real igual que en modo CLAUDE, asi
+ * reglas y la base de datos hacen el trabajo real igual que con un modelo, asi
  * que el resultado de la ronda es el mismo; lo unico que se sustituye es la
  * eleccion de la siguiente herramienta y la redaccion de los textos.
  */
@@ -98,9 +110,15 @@ const GUIONES = {
     { herramienta: 'clasificar_cupo', entrada: (c) => ({ cupoId: c.cupoId }) },
     { herramienta: 'publicar_en_bolsa', entrada: (c) => ({ cupoId: c.cupoId }) },
   ],
+  // La secuencia del emparejamiento es la misma con guion o con modelo, y ese
+  // es el punto: la traza que ve el jurado no cambia de forma segun si hay red.
   emparejamiento: [
     { herramienta: 'obtener_cupo', entrada: (c) => ({ cupoId: c.cupoId }) },
-    { herramienta: 'evaluar_bolsa', entrada: (c) => ({ cupoId: c.cupoId }) },
+    { herramienta: 'buscar_candidatos', entrada: (c) => ({ cupoId: c.cupoId }) },
+    { herramienta: 'verificar_elegibilidad', entrada: (c) => ({ cupoId: c.cupoId }) },
+    // Este paso ya conoce al primero del orden: `verificar_elegibilidad` dejo
+    // el pacienteId en el contexto del guion.
+    { herramienta: 'consultar_requisitos', entrada: (c) => ({ cupoId: c.cupoId, pacienteId: c.pacienteId }) },
     {
       herramienta: 'solicitar_aprobacion',
       entrada: (c) => ({
@@ -141,7 +159,7 @@ const GUIONES = {
  *
  * Reglas de palabra clave, no comprension del lenguaje: existe para que el
  * panel sea interactivo sin red, y para dejar en evidencia exactamente lo que
- * Claude aporta. "Si podria ir, pero mi hija me lleva" es disponibilidad
+ * aporta el modelo. "Si podria ir, pero mi hija me lleva" es disponibilidad
  * CONDICIONADA para ambos; "puedo despues de las once porque antes tengo
  * dialisis" tambien. La diferencia aparece con cualquier frase fuera del
  * repertorio, donde este clasificador cae a OTRA y el modelo no.
@@ -212,24 +230,20 @@ function respuestaMock({ herramientas, agente }) {
 
   if (!siguiente) {
     return {
-      contenido: [{ type: 'text', text: `[MOCK ${agente}] Sin mas acciones pendientes.` }],
-      stopReason: 'end_turn',
+      texto: `[MOCK ${agente}] Sin mas acciones pendientes.`,
+      llamadas: [],
+      razonFin: 'end_turn',
       modelo: 'mock-determinista',
       uso: { entrada: 0, salida: 0, cacheLectura: 0 },
     };
   }
 
   return {
-    contenido: [
-      { type: 'text', text: `[MOCK ${agente}] Ejecutando ${siguiente.herramienta}.` },
-      {
-        type: 'tool_use',
-        id: `mock_${agente}_${paso}`,
-        name: siguiente.herramienta,
-        input: siguiente.entrada(contextoMock),
-      },
+    texto: `[MOCK ${agente}] Ejecutando ${siguiente.herramienta}.`,
+    llamadas: [
+      { id: `mock_${agente}_${paso}`, nombre: siguiente.herramienta, entrada: siguiente.entrada(contextoMock) },
     ],
-    stopReason: 'tool_use',
+    razonFin: 'tool_use',
     modelo: 'mock-determinista',
     uso: { entrada: 0, salida: 0, cacheLectura: 0 },
   };
@@ -246,7 +260,7 @@ export function reiniciarMock() {
  *
  * Sin esto, el segundo cupo de la ronda encontraria el guion del agente ya
  * consumido y el agente no haria nada, en silencio. Cada invocacion es una
- * conversacion nueva y debe empezar en el paso cero, igual que en modo CLAUDE.
+ * conversacion nueva y debe empezar en el paso cero, igual que con un modelo.
  */
 export function reiniciarAgenteMock(agenteId) {
   contadores.delete(agenteId);

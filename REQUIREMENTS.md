@@ -26,15 +26,21 @@ Una sola, y se carga de forma diferida.
 
 | Paquete | Versión | Uso | ¿Obligatorio? |
 |---|---|---|---|
-| `@anthropic-ai/sdk` | `^0.115.0` | Cliente oficial de la API de Claude. Se importa con `await import()` únicamente cuando hay que hacer una llamada real. | **No** para el modo MOCK |
+| `@anthropic-ai/sdk` | `^0.115.0` | Cliente oficial de la API de Anthropic. Se importa con `await import()` únicamente si `PROVEEDOR=anthropic` y hay que hacer una llamada real. | **No** |
 
 ```bash
 npm install
 ```
 
-**El modo MOCK no necesita esta dependencia ni red.** Es deliberado: la demo tiene
-que correr aunque falle la conexión del recinto, y las pruebas no deben gastar
-tokens. El SDK solo se carga si hay `ANTHROPIC_API_KEY`.
+**El proveedor por defecto es Anthropic**, y su SDK es la única dependencia del
+proyecto. El adaptador alternativo —Ollama Cloud— no usa ninguna: habla
+`POST /api/chat` directo con `fetch`, porque el contrato son tres campos
+(`messages`, `tools`, `options`) y agregar un paquete para armar ese JSON sería
+deuda gratis.
+
+**El modo MOCK tampoco necesita dependencias ni red.** Es deliberado: la demo
+tiene que correr aunque falle la conexión del recinto, y las pruebas no deben
+gastar tokens.
 
 ### Dependencias transitivas
 
@@ -68,11 +74,11 @@ Todo el resto del sistema se apoya en la biblioteca estándar. Ninguno se instal
 | `node:crypto` | `src/dominio/reglas.mjs`, `src/motor/orquestador.mjs`, `src/api/bandejas.mjs`, `scripts/` | `sha256` de la huella de evidencia, del PDF y del identificador estable de cada ticket; `randomUUID` para identificadores. |
 | `node:zlib` | `scripts/extraer-glosa.mjs` | `inflateSync` para descomprimir los streams FlateDecode del PDF oficial. Es lo que evita depender de un parser de PDF externo. |
 | `node:http` | `src/api/servidor.mjs` | Servidor del panel, estáticos y canal SSE. Sin Express ni equivalente. |
-| `fetch` global | `src/api/eventos.mjs`, `src/agentes/cliente.mjs` | Empujón al webhook de n8n y llamadas a la API. Nativo desde Node 18; no se usa axios ni node-fetch. |
+| `fetch` global | `src/api/eventos.mjs`, `src/agentes/proveedores/ollama.mjs` | Empujón al webhook de n8n y llamadas a Ollama Cloud (Anthropic va por su SDK). Nativo desde Node 18; no se usa axios ni node-fetch. |
 | `process.loadEnvFile` | `src/config.mjs` | Carga de `.env`. Nativo en Node 24; no se usa dotenv. |
 | `node:fs`, `node:fs/promises` | varios | Lectura del PDF, de los JSON procesados y de los estáticos del panel. |
 | `node:path`, `node:url` | varios | Rutas relativas al módulo y defensa contra path traversal. |
-| `node:test`, `node:assert/strict` | `tests/` | 56 pruebas. |
+| `node:test`, `node:assert/strict` | `tests/` | 117 pruebas. |
 
 ### Lo que deliberadamente NO se instaló
 
@@ -151,7 +157,13 @@ npm run config:validar
 
 | Variable | Por defecto | Para qué |
 |---|---|---|
+| `PROVEEDOR` | `anthropic` | `anthropic` u `ollama`. Otro valor aborta el arranque. |
 | `ANTHROPIC_API_KEY` | — | Sin ella, modo MOCK. **Con ella se hacen llamadas reales y facturables.** |
+| `OLLAMA_MODEL` | `gpt-oss:120b` | Modelo de la nube de ollama.com. |
+| `OLLAMA_BASE_URL` | `https://ollama.com` | `http://localhost:11434` para un Ollama local. |
+| `OLLAMA_PENSAR` | vacío | `false`, `true`, `low`, `medium` o `high`. Vacío = no se envía `think`. |
+| `OLLAMA_TEMPERATURA` | `0` | Cero por decisión: la ronda tiene que ser reproducible. |
+| `OLLAMA_API_KEY` | — | Solo si `PROVEEDOR=ollama`. |
 | `CLAUDE_MODEL` | `claude-opus-5` | Modelo. Vive en una sola variable, no replicado por el código. |
 | `CLAUDE_ESFUERZO` | `medium` | `low` a `max`. Un valor fuera de la lista aborta el arranque. |
 | `MODO_MOCK` | `false` | `true` fuerza MOCK aunque haya API key. |
@@ -171,9 +183,12 @@ npm run config:validar
 | `AGENTE_MAX_TOKENS` | `2000` | Techo de tokens de salida. |
 | `AGENTE_TIMEOUT_EJECUCION_MS` | `60000` | Techo de tiempo por agente. |
 
-> ⚠️ `ANTHROPIC_API_KEY` es un secreto. Nunca se expone al navegador —hay una
-> prueba que revisa el estado completo que consume el panel— y no debe quedar en
-> el repositorio: `.env` está en `.gitignore`.
+> ⚠️ La clave del proveedor activo es un secreto. Nunca se expone al navegador
+> —hay una prueba que revisa el estado completo que consume el panel, para
+> ambos proveedores— y no debe quedar en el repositorio: `.env` está en
+> `.gitignore`. Tampoco viaja a n8n: el flujo que llama a Ollama usa su propia
+> credencial de n8n, y hay una prueba que verifica que ningún token esté escrito
+> dentro de un JSON de flujo.
 
 ---
 
@@ -203,19 +218,33 @@ fuera de la pantalla. El reparto en sí lo calcula el backend
 ```bash
 git clone https://github.com/Lieztz3r/ClaudeKrateroi.git
 cd ClaudeKrateroi
-npm install            # 1 paquete
+npm install            # 1 paquete, y solo para PROVEEDOR=anthropic
 cp .env.example .env   # opcional: sin esto arranca en MOCK igual
-npm test               # 56 pruebas
+npm test               # 117 pruebas
 npm run demo           # ronda completa comparada
 npm run panel          # dashboard en http://localhost:8080
 ```
 
-Para llamadas reales a Claude:
+Para llamadas reales con Claude (clave en <https://console.anthropic.com/settings/keys>):
 
 ```bash
 export ANTHROPIC_API_KEY=sk-ant-...    # PowerShell: $env:ANTHROPIC_API_KEY="sk-ant-..."
 npm run panel
 ```
 
+Para la evidencia de la postulación, que además imprime los números a cotejar
+contra la consola:
+
+```bash
+npm run evidencia -- --cupos 5         # OJO: gasta tokens
+```
+
+Para llamadas reales con Ollama Cloud (clave en <https://ollama.com/settings/keys>):
+
+```bash
+export PROVEEDOR=ollama OLLAMA_API_KEY=...
+npm run panel
+```
+
 El panel indica el modo en que está corriendo con una etiqueta en la cabecera:
-`MOCK · sin red` o `CLAUDE · claude-opus-5`.
+`MOCK · sin red`, `ANTHROPIC · claude-opus-5` u `OLLAMA · gpt-oss:120b`.

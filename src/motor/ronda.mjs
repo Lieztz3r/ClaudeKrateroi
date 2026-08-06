@@ -168,7 +168,7 @@ export async function correrRonda(ronda, opciones = {}) {
   const auditoriaEquidad = orq.api.auditarRonda();
 
   return {
-    modo: CONFIG.modoMock ? 'MOCK' : 'CLAUDE',
+    modo: CONFIG.modo,
     bitacora,
     metricas: orq.metricas(),
     equidad: auditoriaEquidad,

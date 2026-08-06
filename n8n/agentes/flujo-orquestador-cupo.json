@@ -1,0 +1,207 @@
+{
+  "id": "orquestadorcupo0",
+  "name": "Orquestador · un cupo, de punta a compuerta",
+  "nodes": [
+    {
+      "parameters": {
+        "inputSource": "passthrough"
+      },
+      "id": "o0000000-0000-4000-8000-000000000001",
+      "name": "Un cupo liberado",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        -820,
+        300
+      ],
+      "notes": "Lo llama el vigia, una vez por cupo. Entrada: { cupoId, especialidad, servicioSalud, horasDeAviso }."
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "orquestar-cupo",
+        "responseMode": "lastNode",
+        "options": {}
+      },
+      "id": "o0000000-0000-4000-8000-000000000002",
+      "name": "Probar suelto",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        -820,
+        480
+      ],
+      "webhookId": "o0000000-0000-4000-8000-00000000orqu"
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "agentecapacidad01",
+          "mode": "id"
+        },
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "o0000000-0000-4000-8000-000000000003",
+      "name": "Agente 1 · Capacidad",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [
+        -560,
+        390
+      ],
+      "notes": "Si al importar n8n reasigno el id, abre este nodo y vuelve a elegir el flujo en la lista. Es el unico recableado manual."
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "cond-sigue",
+              "leftValue": "={{ $json.resultado }}",
+              "rightValue": "RECUPERABLE",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "o0000000-0000-4000-8000-000000000004",
+      "name": "¿Alcanza a reasignarse?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        -320,
+        390
+      ]
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "agenteemparej002",
+          "mode": "id"
+        },
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "o0000000-0000-4000-8000-000000000005",
+      "name": "Agente 2 · CupoAgent",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [
+        -80,
+        290
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Cierre del recorrido automatizable de UN cupo.\n//\n// El orquestador encadena capacidad -> emparejamiento y se detiene. No llama a\n// barreras ni a preconsulta, y no es un olvido: esos dos agentes se disparan\n// con hechos que ocurren DESPUES de que una persona autorizo — la respuesta del\n// paciente y su confirmacion. Encadenarlos aqui seria simular esos hechos.\n\nconst r = $input.first().json;\nconst esperaPersona = r.resultado === 'ESPERANDO_AUTORIZACION_HUMANA';\n\nreturn [{\n  json: {\n    ...r,\n    recorrido: ['capacidad', 'emparejamiento'],\n    detenidoEn: esperaPersona ? 'COMPUERTA_HUMANA' : 'SIN_CANDIDATOS',\n    // La frase que resume el diseño completo del sistema.\n    nota: esperaPersona\n      ? 'El flujo llego hasta donde puede llegar. Cruzar la compuerta es un acto de una persona.'\n      : 'Ningun candidato es elegible para este bloque. Nadie pierde su lugar en la lista.',\n  },\n}];"
+      },
+      "id": "o0000000-0000-4000-8000-000000000006",
+      "name": "Cierre del cupo",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        160,
+        290
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Cupo no recuperable. Se cuenta, no se descarta.\n//\n// Este numero es el caso completo de la confirmacion anticipada: cada uno es\n// una hora de especialista que se perdio porque se aviso demasiado tarde, no\n// porque no hubiera a quien ofrecersela.\n\nreturn [{\n  json: {\n    ...$input.first().json,\n    recorrido: ['capacidad'],\n    detenidoEn: 'NO_RECUPERABLE',\n    nota: 'Se aviso con muy poca anticipacion. Alimenta el indicador de capacidad perdida por aviso tardio.',\n  },\n}];"
+      },
+      "id": "o0000000-0000-4000-8000-000000000007",
+      "name": "No alcanzaba",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -80,
+        500
+      ]
+    }
+  ],
+  "connections": {
+    "Un cupo liberado": {
+      "main": [
+        [
+          {
+            "node": "Agente 1 · Capacidad",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Probar suelto": {
+      "main": [
+        [
+          {
+            "node": "Agente 1 · Capacidad",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Agente 1 · Capacidad": {
+      "main": [
+        [
+          {
+            "node": "¿Alcanza a reasignarse?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "¿Alcanza a reasignarse?": {
+      "main": [
+        [
+          {
+            "node": "Agente 2 · CupoAgent",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "No alcanzaba",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Agente 2 · CupoAgent": {
+      "main": [
+        [
+          {
+            "node": "Cierre del cupo",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "instanceId": "dashboard-lista-de-espera"
+  },
+  "tags": []
+}

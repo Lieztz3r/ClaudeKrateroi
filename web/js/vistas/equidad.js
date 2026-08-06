@@ -33,6 +33,13 @@ export function render(e, c, ctx) {
       </div>
     </div>`;
 
+  // El veredicto se repinta desde el ESTADO, no desde el DOM. El panel se
+  // repinta entero ante cualquier evento en tiempo real —incluido el que emite
+  // la propia auditoría—, así que un resultado que solo viviera en el DOM
+  // duraría hasta el siguiente repintado. Derivarlo del estado también lo hace
+  // sobrevivir a una recarga de la página.
+  if (e.equidad) pintar(e.equidad);
+
   $('#btnAuditar').onclick = async () => {
     const boton = $('#btnAuditar');
     boton.disabled = true;

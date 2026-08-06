@@ -1,0 +1,225 @@
+{
+  "id": "agenteemparej002",
+  "name": "Agente 2 · CupoAgent (emparejamiento)",
+  "nodes": [
+    {
+      "parameters": {
+        "inputSource": "passthrough"
+      },
+      "id": "e2000000-0000-4000-8000-000000000001",
+      "name": "Llamado por el orquestador",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        -740,
+        320
+      ],
+      "notes": "Entrada esperada: { cupoId, especialidad, servicioSalud, dia, hora }."
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "agente-emparejamiento",
+        "responseMode": "lastNode",
+        "options": {}
+      },
+      "id": "e2000000-0000-4000-8000-000000000002",
+      "name": "Probar suelto",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        -740,
+        500
+      ],
+      "webhookId": "e0000002-0000-4000-8000-0000000cupo2"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Encargo del emparejamiento.\n//\n// El orden de los candidatos NO se pide aqui ni se sugiere: lo devuelve\n// `verificar_elegibilidad`, que corre el motor determinista por prioridad institucional\n// y antiguedad. Lo que se le encarga al agente es reunir la evidencia y\n// presentarla, no elegir.\n\nconst e = $input.first().json.body ?? $input.first().json;\nconst cupoId = String(e.cupoId ?? '').trim();\nif (!cupoId) throw new Error('Falta cupoId.');\n\nconst cuando = e.dia && e.hora ? ` (${e.dia} a las ${e.hora})` : '';\n\nreturn [{\n  json: {\n    agente: 'emparejamiento',\n    objetivo:\n      `Evalua la bolsa para el cupo ${cupoId}${cuando}. Revisa el bloque horario, toma al primer ` +\n      'candidato del orden determinista, revisa su Pasaporte de Preparacion y solicita autorizacion ' +\n      'humana adjuntando la huella de evidencia. No propongas a nadie distinto del primero.',\n    contexto: { cupoId },\n    cupoId,\n  },\n}];"
+      },
+      "id": "e2000000-0000-4000-8000-000000000003",
+      "name": "Preparar el encargo",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -500,
+        410
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:8080/api/agente",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ agente: $json.agente, objetivo: $json.objetivo, contexto: $json.contexto }) }}",
+        "options": {
+          "timeout": 120000
+        }
+      },
+      "id": "e2000000-0000-4000-8000-000000000004",
+      "name": "Ejecutar CupoAgent",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -260,
+        410
+      ],
+      "notes": "Si el agente solicita autorizacion, el backend DETIENE el ciclo y responde requiereAutorizacionHumana. Ningun efecto ocurrio todavia: el cupo no esta bloqueado y no hay oferta."
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "cond-compuerta",
+              "leftValue": "={{ $json.requiereAutorizacionHumana }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "e2000000-0000-4000-8000-000000000005",
+      "name": "¿Abrio compuerta humana?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        -20,
+        410
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "e2000000-0000-4000-8000-000000000006",
+      "name": "AQUI TERMINA LO AUTOMATIZABLE",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        220,
+        300
+      ],
+      "notes": "Este nodo no hace nada, y esa es su funcion. Marca el limite: despues de el no existe ninguna ruta que apruebe. El endpoint que aprobaria no esta expuesto en la API — hay una prueba en el backend que lo verifica."
+    },
+    {
+      "parameters": {
+        "jsCode": "// Aviso de compuerta abierta.\n//\n// El mensaje se arma SOLO con codigos internos y el motivo: ni nombre, ni RUT,\n// ni telefono, ni dato clinico. La misma minimizacion que se aplica al contexto\n// del modelo se aplica al canal de avisos, y el backend ademas filtra las\n// claves identificatorias antes de empujar cualquier evento por webhook.\n\nconst r = $input.first().json;\n\nreturn [{\n  json: {\n    agente: 'emparejamiento',\n    resultado: 'ESPERANDO_AUTORIZACION_HUMANA',\n    cupoId: r.compuerta?.cupoId ?? null,\n    aprobacionId: r.compuerta?.aprobacionId ?? null,\n    // Texto listo para el canal del prestador.\n    asunto: `Cupo ${r.compuerta?.cupoId ?? ''} espera autorizacion`,\n    cuerpo:\n      `El agente reunio la evidencia y propuso un candidato para el cupo ${r.compuerta?.cupoId ?? ''}. ` +\n      'Ningun proceso automatico puede resolver esto: la autorizacion es un acto de una persona con ' +\n      'nombre, rol y huella de evidencia.\\n\\n' +\n      (r.texto ? `Justificacion del agente:\\n${String(r.texto).slice(0, 900)}` : ''),\n    enlace: 'http://localhost:8080/#operacion',\n    contieneDatosPersonales: false,\n    pasosDelAgente: r.pasos,\n    uso: r.uso,\n  },\n}];"
+      },
+      "id": "e2000000-0000-4000-8000-000000000007",
+      "name": "Avisar a quien autoriza",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        460,
+        300
+      ],
+      "notes": "Punto de integracion del canal real: correo institucional, Slack/Teams del SOME o mesa de ayuda. Reemplaza este nodo por el del canal y mapea `cuerpo` y `enlace`."
+    },
+    {
+      "parameters": {
+        "jsCode": "// Sin candidatos elegibles para este cupo.\n//\n// No significa que la lista de espera este vacia. Significa que para ESTE\n// bloque, a ESTA hora, nadie de la bolsa cumple las causales: puede ser\n// derivacion vencida, franja incompatible o falta de disponibilidad inmediata.\n// Ninguna de esas causales saca a nadie de la lista.\n\nreturn [{\n  json: {\n    agente: 'emparejamiento',\n    resultado: 'SIN_CANDIDATOS',\n    cupoId: $('Preparar el encargo').first().json.cupoId,\n    detalle: 'Nadie de la bolsa es elegible para este bloque. Todos conservan su lugar en la lista de espera.',\n    explicacionAgente: String($input.first().json.texto ?? '').slice(0, 900),\n  },\n}];"
+      },
+      "id": "e2000000-0000-4000-8000-000000000008",
+      "name": "Sin candidatos para este bloque",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        520
+      ]
+    }
+  ],
+  "connections": {
+    "Llamado por el orquestador": {
+      "main": [
+        [
+          {
+            "node": "Preparar el encargo",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Probar suelto": {
+      "main": [
+        [
+          {
+            "node": "Preparar el encargo",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Preparar el encargo": {
+      "main": [
+        [
+          {
+            "node": "Ejecutar CupoAgent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ejecutar CupoAgent": {
+      "main": [
+        [
+          {
+            "node": "¿Abrio compuerta humana?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "¿Abrio compuerta humana?": {
+      "main": [
+        [
+          {
+            "node": "AQUI TERMINA LO AUTOMATIZABLE",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Sin candidatos para este bloque",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AQUI TERMINA LO AUTOMATIZABLE": {
+      "main": [
+        [
+          {
+            "node": "Avisar a quien autoriza",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "instanceId": "dashboard-lista-de-espera"
+  },
+  "tags": []
+}

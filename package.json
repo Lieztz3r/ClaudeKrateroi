@@ -1,7 +1,7 @@
 {
   "name": "claude-krateroi",
   "version": "1.1.0",
-  "description": "CUPO-K: recuperacion de capacidad asistencial con agentes supervisados, bandejas por funcionario y reparto en tiempo real. Datos publicos reales del MINSAL (Glosa 06, primer trimestre 2026). Claude Impact Lab Chile 2026.",
+  "description": "CUPO-K: recuperacion de capacidad asistencial con agentes supervisados sobre agenda por bloques horarios y cola de suplencia. Proveedor de modelo intercambiable (Ollama Cloud / Anthropic), un flujo de n8n por agente. Datos publicos reales del MINSAL (Glosa 06, primer trimestre 2026). Claude Impact Lab Chile 2026.",
   "type": "module",
   "private": true,
   "engines": {
@@ -11,11 +11,12 @@
     "datos": "node scripts/extraer-glosa.mjs",
     "datos:texto": "node scripts/extraer-glosa.mjs --texto",
     "demo": "node --no-warnings src/demo.mjs",
-    "test": "node --no-warnings --test \"tests/*.test.mjs\"",
+    "test": "node --no-warnings --import ./tests/entorno.mjs --test \"tests/*.test.mjs\"",
     "panel": "node --no-warnings src/api/servidor.mjs",
     "config:validar": "node --no-warnings -e \"import('./src/config.mjs').then(m=>{m.validarConfiguracion();console.log('Configuracion valida.')}).catch(e=>{console.error(e.message);process.exit(1)})\"",
     "n8n:levantar": "docker compose -f ../n8n-local/docker-compose.yml --env-file ../n8n-local/.env up -d",
-    "demo:agentes": "node --no-warnings src/demo-agentes.mjs"
+    "demo:agentes": "node --no-warnings src/demo-agentes.mjs",
+    "evidencia": "node --no-warnings src/evidencia.mjs"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.115.0"

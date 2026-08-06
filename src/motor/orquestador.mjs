@@ -29,6 +29,13 @@ create table cupos (
   servicio_salud  text not null,
   causa          text not null,
   horas_aviso    integer not null,
+  -- Hora concreta del cupo. Sin esto un cupo es intercambiable con cualquier
+  -- otro de la misma especialidad, y en una agenda real no lo es.
+  bloque_id      text,
+  inicio         integer,
+  dia            text,
+  hora           integer,
+  etiqueta       text,
   estado         text not null default 'LIBERADO',
   paciente_bloqueado text,
   bloqueo_expira integer,
@@ -97,14 +104,30 @@ export function crearOrquestador(ronda, opciones = {}) {
   db.exec(ESQUEMA);
 
   const insCupo = db.prepare(
-    'insert into cupos (id, especialidad, servicio_salud, causa, horas_aviso) values (?,?,?,?,?)',
+    'insert into cupos (id, especialidad, servicio_salud, causa, horas_aviso, bloque_id, inicio, dia, hora, etiqueta) values (?,?,?,?,?,?,?,?,?,?)',
   );
   for (const c of ronda.cupos) {
-    insCupo.run(c.id, c.especialidad, c.servicioSalud, c.causaLiberacion, c.horasDeAviso);
+    insCupo.run(
+      c.id,
+      c.especialidad,
+      c.servicioSalud,
+      c.causaLiberacion,
+      c.horasDeAviso,
+      c.bloqueId ?? null,
+      c.inicio ?? null,
+      c.dia ?? null,
+      c.hora ?? null,
+      c.etiqueta ?? null,
+    );
   }
 
   const insPaciente = db.prepare('insert into pacientes (id, datos) values (?, ?)');
   for (const p of ronda.pacientes) insPaciente.run(p.id, JSON.stringify(p));
+
+  // La agenda vive en memoria y no en SQLite a proposito: es la programacion
+  // del prestador, no estado transaccional de esta ronda. Lo que si es
+  // transaccional —quien tiene bloqueado que cupo— ya esta en la tabla `cupos`.
+  const agenda = ronda.agenda?.bloques ?? [];
 
   const registrar = (actor, tipo, detalle) =>
     db
@@ -135,7 +158,7 @@ export function crearOrquestador(ronda, opciones = {}) {
     aprobacionPendiente: null,
     resultado: null,
     asignados: [],
-    usoModelo: { entrada: 0, salida: 0, cacheLectura: 0 },
+    usoModelo: { entrada: 0, salida: 0, cacheEscritura: 0, cacheLectura: 0 },
   };
 
   // -------------------------------------------------------------------------
@@ -165,6 +188,36 @@ export function crearOrquestador(ronda, opciones = {}) {
         horasDeAviso: c.horas_aviso,
         causaLiberacion: c.causa,
         estado: c.estado,
+        bloqueId: c.bloque_id,
+        dia: c.dia,
+        hora: c.etiqueta,
+        franja: c.hora === null ? null : c.hora < 13 ? 'MANANA' : 'TARDE',
+      };
+    },
+
+    /**
+     * Estado del bloque horario al que pertenece el cupo.
+     *
+     * Es la lectura que 候补挂号 hace antes de mover una hora: cuanta capacidad
+     * tiene ese bloque, cuanta esta reservada y cuanta gente declaro querer
+     * exactamente esa hora. Solo lectura y sin ningun dato personal.
+     */
+    consultarBloque(bloqueId) {
+      const b = agenda.find((x) => x.id === bloqueId);
+      if (!b) return { ok: false, error: 'BLOQUE_INEXISTENTE' };
+      return {
+        id: b.id,
+        dia: b.dia,
+        hora: b.etiqueta,
+        franja: b.franja,
+        especialidad: b.especialidad,
+        servicioSalud: b.servicioSalud,
+        capacidad: b.capacidad,
+        reservados: b.reservados,
+        libres: b.capacidad - b.reservados,
+        liberados: b.liberados.length,
+        enColaDeSuplencia: b.cola.length,
+        estado: b.estado,
       };
     },
 
@@ -191,13 +244,51 @@ export function crearOrquestador(ronda, opciones = {}) {
       return { ok: true, estado: 'EN_BOLSA' };
     },
 
-    evaluarBolsa(cupoId) {
+    /**
+     * La bolsa ANTES de aplicar causales.
+     *
+     * Existe separada de `verificarElegibilidad` por una razon que no es
+     * cosmetica: son dos preguntas distintas y confundirlas es lo que produce
+     * el reclamo clasico de "el sistema me sacó". Aqui se responde "quienes
+     * esperan esto en este Servicio"; en el paso siguiente, "quienes pueden
+     * ocupar ESTE bloque". Una persona puede salir del segundo conjunto y
+     * seguir intacta en el primero, y la traza tiene que dejarlo ver.
+     */
+    buscarCandidatos(cupoId) {
+      const c = leerCupo(cupoId);
+      const enEspera = ronda.pacientes.filter(
+        (p) => p.especialidad === c.especialidad && (param('bolsaRegional') || p.servicioSalud === c.servicio_salud),
+      );
+
+      registrar('emparejamiento', 'BOLSA_CONSULTADA', { cupoId, enEspera: enEspera.length });
+
+      return {
+        cupoId,
+        prestacion: c.especialidad,
+        servicioSalud: c.servicio_salud,
+        alcanceBolsa: param('bolsaRegional') ? 'REGIONAL' : 'POR_SERVICIO',
+        enEspera: enEspera.length,
+        // Solo codigos internos y antiguedad: lo minimo para que el agente
+        // entienda el tamaño del problema. Nada personal, nada clinico.
+        muestra: enEspera
+          .slice(0, 10)
+          .map((p) => ({ pacienteId: p.id, diasEspera: p.diasEspera })),
+        nota: 'Universo de espera, sin causales aplicadas. Nadie de esta lista esta descartado todavia.',
+      };
+    },
+
+    verificarElegibilidad(cupoId) {
       const c = leerCupo(cupoId);
       const cupo = {
         id: c.id,
         especialidad: c.especialidad,
         servicioSalud: c.servicio_salud,
         horasDeAviso: c.horas_aviso,
+        // La hora entra al motor: la compatibilidad de franja es una causal de
+        // descarte para este bloque, no una preferencia que se resuelve despues.
+        bloqueId: c.bloque_id,
+        hora: c.hora ?? undefined,
+        etiqueta: c.etiqueta ?? undefined,
       };
       const pacientes = ronda.pacientes.map((p) => leerPaciente(p.id));
       const resultado = evaluarBolsa(cupo, pacientes, {
@@ -250,8 +341,29 @@ export function crearOrquestador(ronda, opciones = {}) {
       };
     },
 
-    consultarPasaporte(pacienteId) {
-      return pasaporte(leerPaciente(pacienteId));
+    /**
+     * Requisitos de un candidato para un cupo concreto.
+     *
+     * Toma el cupo ademas del paciente porque un requisito no es absoluto: la
+     * derivacion vigente lo es, pero "puede asistir con aviso corto" depende de
+     * cuantas horas de aviso tuvo ESTE cupo.
+     */
+    consultarRequisitos({ cupoId, pacienteId }) {
+      const c = leerCupo(cupoId);
+      const p = leerPaciente(pacienteId);
+      const r = pasaporte(p);
+
+      registrar('emparejamiento', 'REQUISITOS_CONSULTADOS', { cupoId, pacienteId, estado: r.estado });
+
+      return {
+        cupoId,
+        pacienteId,
+        ...r,
+        // Etiqueta corta para la traza y para el panel. "Completos" no es lo
+        // mismo que "sin pendientes bloqueantes", y la diferencia importa.
+        resumen: r.faltantes.length === 0 ? 'completos' : `${r.faltantes.length} pendiente(s)`,
+        horasDeAvisoDelCupo: c.horas_aviso,
+      };
     },
 
     solicitarAprobacion({ cupoId, pacienteId, huella, justificacion }) {
@@ -337,7 +449,8 @@ export function crearOrquestador(ronda, opciones = {}) {
     });
     estado.usoModelo.entrada += resultado.uso.entrada;
     estado.usoModelo.salida += resultado.uso.salida;
-    estado.usoModelo.cacheLectura += resultado.uso.cacheLectura;
+    estado.usoModelo.cacheEscritura += resultado.uso.cacheEscritura ?? 0;
+    estado.usoModelo.cacheLectura += resultado.uso.cacheLectura ?? 0;
     return resultado;
   }
 
@@ -470,6 +583,7 @@ export function crearOrquestador(ronda, opciones = {}) {
     db,
     estado,
     api,
+    agenda,
     correrAgente,
     resolverAprobacion,
     responderOferta,

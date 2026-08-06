@@ -1,0 +1,240 @@
+{
+  "id": "agentecapacidad01",
+  "name": "Agente 1 · Capacidad recuperable",
+  "nodes": [
+    {
+      "parameters": {
+        "inputSource": "passthrough"
+      },
+      "id": "c1000000-0000-4000-8000-000000000001",
+      "name": "Llamado por el orquestador",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        -720,
+        300
+      ],
+      "notes": "Entrada esperada: { cupoId, especialidad, servicioSalud, horasDeAviso, causa }."
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "agente-capacidad",
+        "responseMode": "lastNode",
+        "options": {}
+      },
+      "id": "c1000000-0000-4000-8000-000000000002",
+      "name": "Probar suelto",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        -720,
+        480
+      ],
+      "webhookId": "c0000001-0000-4000-8000-0000000cupo1",
+      "notes": "Para ejercitar este agente sin el orquestador: POST { \"cupoId\": \"C-8000\" }."
+    },
+    {
+      "parameters": {
+        "jsCode": "// Objetivo del agente, en lenguaje natural.\n//\n// Lo que va aqui es el ENCARGO, no la decision. El criterio de si un cupo\n// alcanza a reasignarse no esta en este texto ni en el modelo: esta en\n// `clasificar_cupo`, que compara las horas de aviso contra el umbral del\n// prestador. El agente consulta esa regla, no la sustituye.\n\nconst e = $input.first().json.body ?? $input.first().json;\nconst cupoId = String(e.cupoId ?? '').trim();\n\nif (!cupoId) throw new Error('Falta cupoId: este agente no puede clasificar un cupo que no existe.');\n\nconst detalle = [\n  e.especialidad ? `de ${e.especialidad}` : null,\n  e.servicioSalud ? `en ${e.servicioSalud}` : null,\n  e.horasDeAviso !== undefined ? `con ${e.horasDeAviso} horas de aviso` : null,\n  e.causa ? `por causa \"${e.causa}\"` : null,\n].filter(Boolean).join(', ');\n\nreturn [{\n  json: {\n    agente: 'capacidad',\n    objetivo: `Se libero el cupo ${cupoId} ${detalle}. Clasificalo segun la regla del prestador y publicalo en la bolsa si corresponde.`,\n    // El contexto solo lo consume el modo MOCK del backend, que necesita saber\n    // sobre que cupo actua porque sus guiones no leen el objetivo. Con un\n    // modelo real es redundante y no tiene efecto.\n    contexto: { cupoId },\n    cupoId,\n  },\n}];"
+      },
+      "id": "c1000000-0000-4000-8000-000000000003",
+      "name": "Preparar el encargo",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -480,
+        390
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:8080/api/agente",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ agente: $json.agente, objetivo: $json.objetivo, contexto: $json.contexto }) }}",
+        "options": {
+          "timeout": 90000
+        }
+      },
+      "id": "c1000000-0000-4000-8000-000000000004",
+      "name": "Ejecutar agente de capacidad",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -240,
+        390
+      ],
+      "notes": "El backend corre el ciclo completo del agente: allowlist de herramientas, validacion de cada entrada contra su esquema y topes de pasos. n8n no ve las herramientas ni puede ampliarlas."
+    },
+    {
+      "parameters": {
+        "url": "http://host.docker.internal:8080/api/cupo",
+        "sendQuery": true,
+        "specifyQuery": "keypair",
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "id",
+              "value": "={{ $('Preparar el encargo').item.json.cupoId }}"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 15000
+        }
+      },
+      "id": "c1000000-0000-4000-8000-000000000005",
+      "name": "¿En que quedo el cupo?",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        0,
+        390
+      ],
+      "notes": "El estado real se lee de la base, no del texto del agente. Un agente que dice haber publicado un cupo y una tabla que dice lo contrario no es un empate: manda la tabla."
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "cond-recuperable",
+              "leftValue": "={{ $json.recuperable }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "c1000000-0000-4000-8000-000000000006",
+      "name": "¿Es recuperable?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        240,
+        390
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Recuperable: el cupo quedo en la bolsa y puede emparejarse.\n\nconst c = $input.first().json;\nreturn [{\n  json: {\n    agente: 'capacidad',\n    resultado: 'RECUPERABLE',\n    cupoId: c.id,\n    especialidad: c.especialidad,\n    servicioSalud: c.servicioSalud,\n    horasDeAviso: c.horasDeAviso,\n    dia: c.dia,\n    hora: c.hora,\n    bloqueId: c.bloqueId,\n    siguienteAgente: 'emparejamiento',\n  },\n}];"
+      },
+      "id": "c1000000-0000-4000-8000-000000000007",
+      "name": "Sigue a emparejamiento",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        480,
+        290
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// No recuperable. No es un fallo del flujo: es capacidad que se pierde por\n// avisarse tarde, y contarla es lo que sostiene el caso de la confirmacion\n// anticipada. Se devuelve con su motivo en vez de descartarse en silencio.\n\nconst c = $input.first().json;\nreturn [{\n  json: {\n    agente: 'capacidad',\n    resultado: 'NO_RECUPERABLE',\n    cupoId: c.id,\n    horasDeAviso: c.horasDeAviso,\n    motivo: `Liberado con ${c.horasDeAviso} h de aviso: no hay ventana para contactar, verificar y trasladar a otra persona.`,\n    siguienteAgente: null,\n  },\n}];"
+      },
+      "id": "c1000000-0000-4000-8000-000000000008",
+      "name": "Capacidad perdida por aviso tardio",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        480,
+        490
+      ]
+    }
+  ],
+  "connections": {
+    "Llamado por el orquestador": {
+      "main": [
+        [
+          {
+            "node": "Preparar el encargo",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Probar suelto": {
+      "main": [
+        [
+          {
+            "node": "Preparar el encargo",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Preparar el encargo": {
+      "main": [
+        [
+          {
+            "node": "Ejecutar agente de capacidad",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ejecutar agente de capacidad": {
+      "main": [
+        [
+          {
+            "node": "¿En que quedo el cupo?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "¿En que quedo el cupo?": {
+      "main": [
+        [
+          {
+            "node": "¿Es recuperable?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "¿Es recuperable?": {
+      "main": [
+        [
+          {
+            "node": "Sigue a emparejamiento",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Capacidad perdida por aviso tardio",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "instanceId": "dashboard-lista-de-espera"
+  },
+  "tags": []
+}

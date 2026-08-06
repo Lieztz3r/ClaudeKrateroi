@@ -53,7 +53,7 @@ const modo = verificarConfiguracion();
 console.clear();
 console.log(C.neg('\n  DASHBOARD LISTA DE ESPERA · el equipo de agentes, paso a paso'));
 console.log(C.gris(`  ${LINEA}`));
-console.log(`  Modo    ${modo.modo === 'CLAUDE' ? C.verde(`CLAUDE · ${modo.modelo}`) : C.ambar(`MOCK · ${modo.motivo}`)}`);
+console.log(`  Modo    ${modo.modo === 'MOCK' ? C.ambar(`MOCK · ${modo.motivo}`) : C.verde(`${modo.modo} · ${modo.modelo}`)}`);
 console.log(`  Region  ${CONFIG.region} · ${CONFIG.serviciosSalud.length} Servicios de Salud`);
 
 console.log(C.gris(`\n  El equipo (allowlist de herramientas por agente):`));
@@ -96,7 +96,7 @@ console.log(C.gris('\n  La decision es determinista: el agente la consulta, no l
 titulo('2', 'MOTOR DETERMINISTA — elegibilidad y orden, sin IA');
 await espera(ritmo);
 
-const bolsa = orq.api.evaluarBolsa(cupo.id);
+const bolsa = orq.api.verificarElegibilidad(cupo.id);
 console.log(`  ${C.neg(String(bolsa.candidatos.length))} candidatos · ${C.neg(String(bolsa.descartados.length))} descartados`);
 console.log(`  Reglas: ${C.gris(bolsa.versionElegibilidad)} · ${C.gris(bolsa.versionOrden)}\n`);
 

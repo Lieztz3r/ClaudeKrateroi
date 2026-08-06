@@ -370,6 +370,75 @@ label.campo { display: block; font-size: .8125rem; font-weight: 500; margin-bott
 .ayuda { font-size: .6875rem; color: var(--muted-foreground); line-height: 1.5; margin-top: .25rem; }
 .filas { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }
 
+/* ── Traza del agente ──────────────────────────────────────────────────── */
+
+.traza-llamadas { list-style: none; display: flex; flex-direction: column; gap: .375rem; }
+
+.traza-llamadas .llamada {
+  width: 100%; font: inherit; text-align: left; cursor: pointer;
+  display: flex; align-items: center; gap: .75rem;
+  padding: .5rem .625rem;
+  border: 1px solid var(--border); border-radius: var(--radius-md);
+  background: var(--card); color: var(--foreground);
+  transition: background var(--t), border-color var(--t);
+}
+.traza-llamadas .llamada:hover { background: var(--secondary); }
+.traza-llamadas .llamada[aria-expanded='true'] {
+  background: var(--accent); color: var(--accent-foreground);
+  border-color: color-mix(in oklab, var(--primary) 45%, transparent);
+}
+.traza-llamadas .orden {
+  flex: none; display: grid; place-items: center;
+  width: 1.5rem; height: 1.5rem; border-radius: 999px;
+  background: var(--secondary); color: var(--muted-foreground);
+  font-size: .6875rem; font-weight: 600;
+}
+.traza-llamadas .llamada[aria-expanded='true'] .orden { background: var(--card); color: var(--primary); }
+.traza-llamadas .cuerpo { min-width: 0; display: flex; flex-direction: column; gap: .0625rem; }
+.traza-llamadas .cuerpo .linea { display: flex; align-items: center; gap: .5rem; flex-wrap: wrap; font-size: .8125rem; }
+.traza-llamadas .cuerpo small { font-size: .6875rem; line-height: 1.35; }
+.traza-llamadas .agente { margin-left: auto; font-size: .6875rem; flex: none; }
+@media (max-width: 640px) { .traza-llamadas .agente { display: none; } }
+
+/* El JSON va monoespaciado y con scroll propio: es la evidencia, no un adorno. */
+pre.json {
+  margin: .375rem 0 .125rem 2.25rem;
+  padding: .75rem .875rem;
+  background: var(--muted); border: 1px solid var(--border); border-radius: var(--radius-md);
+  overflow-x: auto;
+  font-family: var(--font-mono); font-size: .75rem; line-height: 1.55;
+}
+@media (max-width: 640px) { pre.json { margin-left: 0; } }
+
+/* ── Calendario de agenda ──────────────────────────────────────────────── */
+
+/* Tira de días. Se envuelve sola: catorce días caben en dos filas en un
+   monitor y en cuatro en un notebook, sin scroll horizontal. */
+.calendario { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: .5rem; }
+
+.calendario .dia {
+  font: inherit; cursor: pointer; text-align: left;
+  display: flex; flex-direction: column; gap: .3125rem;
+  padding: .5rem .5rem .5625rem;
+  border: 1px solid var(--border); border-radius: var(--radius-md);
+  background: var(--card); color: var(--foreground);
+  transition: background var(--t), border-color var(--t);
+}
+.calendario .dia:hover { background: var(--secondary); }
+.calendario .dia[aria-pressed='true'] {
+  background: var(--accent); color: var(--accent-foreground);
+  border-color: color-mix(in oklab, var(--primary) 45%, transparent);
+}
+.calendario .dia-nombre { font-size: .625rem; text-transform: uppercase; letter-spacing: .04em; color: var(--muted-foreground); }
+.calendario .dia-num { font-family: var(--font-mono); font-size: 1.125rem; font-weight: 600; line-height: 1; }
+.calendario .dia-cifras { display: flex; gap: .5rem; font-size: .6875rem; font-variant-numeric: tabular-nums; color: var(--muted-foreground); }
+.calendario .dia-cifras span { display: inline-flex; align-items: center; gap: .1875rem; }
+.calendario .dia-cifras .icono { width: 11px; height: 11px; }
+.calendario .dia-cola { font-size: .625rem; color: var(--muted-foreground); font-variant-numeric: tabular-nums; }
+
+/* Un bloque con una hora anulada es lo único accionable de la rejilla. */
+tr.bloque-liberado > * { background: color-mix(in oklab, var(--warning) 10%, transparent); }
+
 /* ── Datos ─────────────────────────────────────────────────────────────── */
 
 table { width: 100%; border-collapse: collapse; font-size: .8125rem; }

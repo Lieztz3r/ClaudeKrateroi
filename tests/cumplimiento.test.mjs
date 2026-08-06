@@ -68,7 +68,7 @@ test('solicitar aprobacion no produce ningun efecto por si mismo', () => {
   const cupo = ronda.cupos.find((c) => c.reasignable);
 
   orq.api.publicarEnBolsa(cupo.id);
-  const bolsa = orq.api.evaluarBolsa(cupo.id);
+  const bolsa = orq.api.verificarElegibilidad(cupo.id);
   const primero = bolsa.candidatos[0];
 
   const r = orq.api.solicitarAprobacion({
@@ -93,7 +93,7 @@ test('una aprobacion con huella alterada es rechazada', () => {
   const cupo = ronda.cupos.find((c) => c.reasignable);
 
   orq.api.publicarEnBolsa(cupo.id);
-  const bolsa = orq.api.evaluarBolsa(cupo.id);
+  const bolsa = orq.api.verificarElegibilidad(cupo.id);
 
   const r = orq.api.solicitarAprobacion({
     cupoId: cupo.id,
@@ -113,7 +113,7 @@ test('aprobar con el candidato equivocado es rechazado', () => {
   const cupo = ronda.cupos.find((c) => c.reasignable);
 
   orq.api.publicarEnBolsa(cupo.id);
-  const bolsa = orq.api.evaluarBolsa(cupo.id);
+  const bolsa = orq.api.verificarElegibilidad(cupo.id);
   assert.ok(bolsa.candidatos.length >= 2, 'el escenario necesita al menos dos candidatos');
 
   // Huella del primero, paciente del segundo.
@@ -134,7 +134,7 @@ test('un rol no autorizado no puede aprobar', () => {
   const cupo = ronda.cupos.find((c) => c.reasignable);
 
   orq.api.publicarEnBolsa(cupo.id);
-  const bolsa = orq.api.evaluarBolsa(cupo.id);
+  const bolsa = orq.api.verificarElegibilidad(cupo.id);
   const ap = orq.api.solicitarAprobacion({
     cupoId: cupo.id,
     pacienteId: bolsa.candidatos[0].pacienteId,
@@ -155,7 +155,7 @@ test('un cupo no puede confirmarse dos veces', () => {
   const cupo = ronda.cupos.find((c) => c.reasignable);
 
   orq.api.publicarEnBolsa(cupo.id);
-  const bolsa = orq.api.evaluarBolsa(cupo.id);
+  const bolsa = orq.api.verificarElegibilidad(cupo.id);
   const ap = orq.api.solicitarAprobacion({
     cupoId: cupo.id,
     pacienteId: bolsa.candidatos[0].pacienteId,
@@ -178,7 +178,7 @@ test('rechazar la oferta devuelve el cupo a la bolsa', () => {
   const cupo = ronda.cupos.find((c) => c.reasignable);
 
   orq.api.publicarEnBolsa(cupo.id);
-  const bolsa = orq.api.evaluarBolsa(cupo.id);
+  const bolsa = orq.api.verificarElegibilidad(cupo.id);
   const ap = orq.api.solicitarAprobacion({
     cupoId: cupo.id,
     pacienteId: bolsa.candidatos[0].pacienteId,

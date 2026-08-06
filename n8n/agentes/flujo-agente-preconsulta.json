@@ -1,0 +1,137 @@
+{
+  "id": "agentepreconsu04",
+  "name": "Agente 4 · Preconsulta",
+  "nodes": [
+    {
+      "parameters": {
+        "inputSource": "passthrough"
+      },
+      "id": "p4000000-0000-4000-8000-000000000001",
+      "name": "Llamado tras confirmar",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        -700,
+        300
+      ],
+      "notes": "Entrada esperada: { pacienteId, cupoId, especialidad }."
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "agente-preconsulta",
+        "responseMode": "lastNode",
+        "options": {}
+      },
+      "id": "p4000000-0000-4000-8000-000000000002",
+      "name": "Probar suelto",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        -700,
+        480
+      ],
+      "webhookId": "p0000004-0000-4000-8000-00000000prec"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Encargo de la preconsulta.\n//\n// Se dispara DESPUES de que la persona acepto, nunca antes: preparar la\n// atencion de alguien que todavia no confirmo es tratar datos que no hacen\n// falta. Minimizacion, no eficiencia.\n\nconst e = $input.first().json.body ?? $input.first().json;\nconst pacienteId = String(e.pacienteId ?? '').trim();\nconst cupoId = String(e.cupoId ?? '').trim();\nif (!pacienteId || !cupoId) throw new Error('Faltan pacienteId o cupoId.');\n\nconst especialidad = String(e.especialidad ?? '').trim();\n\nreturn [{\n  json: {\n    agente: 'preconsulta',\n    objetivo:\n      `El paciente ${pacienteId} confirmo el cupo ${cupoId}${especialidad ? ` de ${especialidad}` : ''}. ` +\n      'Arma la ficha de preconsulta declarando la procedencia de cada campo: DOCUMENTO, DECLARADO o ' +\n      'FALTANTE. No existe la categoria \"inferido\": si no lo tienes, es FALTANTE.',\n    contexto: { pacienteId, cupoId, especialidad },\n    pacienteId,\n    cupoId,\n  },\n}];"
+      },
+      "id": "p4000000-0000-4000-8000-000000000003",
+      "name": "Preparar el encargo",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -460,
+        390
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:8080/api/agente",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ agente: $json.agente, objetivo: $json.objetivo, contexto: $json.contexto }) }}",
+        "options": {
+          "timeout": 90000
+        }
+      },
+      "id": "p4000000-0000-4000-8000-000000000004",
+      "name": "Ejecutar agente de preconsulta",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -220,
+        390
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Ficha para el profesional.\n//\n// Lo que sale de aqui NO entra a la ficha clinica. Es una carpeta previa que\n// la persona que atiende revisa y valida. Por eso cada campo arrastra su\n// procedencia y por eso los FALTANTES se listan aparte: un antecedente ausente\n// que no se ve es el que hace que la hora recuperada se pierda igual.\n\nconst r = $input.first().json;\nconst previa = $('Preparar el encargo').first().json;\n\nreturn [{\n  json: {\n    agente: 'preconsulta',\n    resultado: 'FICHA_GENERADA',\n    pacienteId: previa.pacienteId,\n    cupoId: previa.cupoId,\n    resumenDelAgente: String(r.texto ?? '').slice(0, 900),\n    requiereValidacionProfesional: true,\n    entraAFichaClinica: false,\n    pasos: r.pasos,\n    uso: r.uso,\n  },\n}];"
+      },
+      "id": "p4000000-0000-4000-8000-000000000005",
+      "name": "Ficha para el profesional",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        20,
+        390
+      ]
+    }
+  ],
+  "connections": {
+    "Llamado tras confirmar": {
+      "main": [
+        [
+          {
+            "node": "Preparar el encargo",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Probar suelto": {
+      "main": [
+        [
+          {
+            "node": "Preparar el encargo",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Preparar el encargo": {
+      "main": [
+        [
+          {
+            "node": "Ejecutar agente de preconsulta",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ejecutar agente de preconsulta": {
+      "main": [
+        [
+          {
+            "node": "Ficha para el profesional",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "instanceId": "dashboard-lista-de-espera"
+  },
+  "tags": []
+}

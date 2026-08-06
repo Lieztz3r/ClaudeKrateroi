@@ -24,6 +24,8 @@
 
 import { CONFIG } from '../config.mjs';
 import { especialidadesCne, egresos, serviciosDelEscenario, suspensiones } from './fuentes.mjs';
+import { generador, elegirPonderado } from './azar.mjs';
+import { construirAgenda, anclarCupos, inscribirEnCola } from '../dominio/agenda.mjs';
 
 /** Limites en dias de los siete tramos de antiguedad que publica el informe. */
 const TRAMOS = Object.freeze([
@@ -37,28 +39,6 @@ const TRAMOS = Object.freeze([
 ]);
 
 const PRIORIDADES = Object.freeze(['URGENTE', 'ALTA', 'MEDIA', 'BAJA']);
-
-/** PRNG determinista: la misma semilla reproduce la misma cohorte, siempre. */
-function generador(semilla) {
-  let s = semilla >>> 0;
-  return () => {
-    s = (s + 0x6d2b79f5) >>> 0;
-    let t = Math.imul(s ^ (s >>> 15), 1 | s);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
-
-/** Elige un elemento con probabilidad proporcional a `peso`. */
-function elegirPonderado(items, peso, azar) {
-  const total = items.reduce((a, it) => a + peso(it), 0);
-  let r = azar() * total;
-  for (const it of items) {
-    r -= peso(it);
-    if (r <= 0) return it;
-  }
-  return items.at(-1);
-}
 
 /**
  * Probabilidades de comportamiento derivadas de las causales reales de egreso.
@@ -162,6 +142,22 @@ export function generarRonda(opciones = {}) {
         // Atributos operativos, todos sinteticos.
         contactoVerificado: azar() > perfil.probContactoFalla,
         disponibilidadInmediata: azar() > 0.32,
+        /**
+         * Franja horaria en que la persona puede efectivamente asistir.
+         *
+         * No es una preferencia: es la diferencia entre quien puede tomar una
+         * hora a las 09:00 y quien depende de que un familiar lo lleve despues
+         * del trabajo. Sin este campo, un cupo de las 08:30 y uno de las 16:00
+         * son intercambiables para el motor, y en la realidad no lo son.
+         *
+         * Reparto sintetico: mas de la mitad puede a cualquier hora, y el resto
+         * se divide entre mañana y tarde con leve sesgo a la mañana, que es el
+         * patron habitual de la consulta ambulatoria publica.
+         */
+        franjaPreferida: (() => {
+          const u = azar();
+          return u < 0.56 ? 'CUALQUIERA' : u < 0.81 ? 'MANANA' : 'TARDE';
+        })(),
         derivacionVigente: azar() > 0.11,
         // Completitud del dataset minimo de la interconsulta. Es un atributo de
         // la RED QUE LA EMITE, no de la persona. Se modela como tal a proposito:
@@ -209,11 +205,28 @@ export function generarRonda(opciones = {}) {
     }
   }
 
+  // -- Agenda por bloques horarios ------------------------------------------
+  //
+  // Hasta aqui los cupos no tienen hora. La agenda se construye primero, cada
+  // cupo se ancla a un bloque real coherente con sus horas de aviso, y despues
+  // se inscribe la cola de suplencia de cada bloque. El orden importa: sin
+  // agenda no hay bloque al que anclar, y sin cupos anclados la cola no sabe
+  // que bloques quedaron con capacidad recuperable.
+  const { bloques } = construirAgenda({
+    servicios,
+    especialidades: espec,
+    dias: opciones.diasAgenda,
+    semilla: opciones.semilla ?? CONFIG.semilla,
+  });
+  const cuposConHora = anclarCupos(cupos, bloques, opciones.semilla ?? CONFIG.semilla);
+  inscribirEnCola(bloques, pacientes);
+
   return {
     servicios,
     perfil,
     pacientes,
-    cupos,
+    cupos: cuposConHora,
+    agenda: { bloques },
     calibracion: {
       region: opciones.region ?? CONFIG.region,
       serviciosSalud: servicios.map((s) => ({
