@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="32" height="32" role="img" aria-label="Lista de espera">
+  <!-- Marca propia del panel: tres barras de una cola de espera y un cupo
+       recuperado. Sin logos ni recursos de terceros, y sin descargar nada. -->
+  <style>
+    .fondo { fill: #00728d; }
+    .barra { fill: #ffffff; opacity: .85; }
+    .cupo  { fill: #ffffff; }
+    @media (prefers-color-scheme: dark) {
+      .fondo { fill: #3bb0c0; }
+      .barra { fill: #11181f; opacity: .8; }
+      .cupo  { fill: #11181f; }
+    }
+  </style>
+  <rect class="fondo" width="32" height="32" rx="7"/>
+  <rect class="barra" x="7" y="9"  width="18" height="3" rx="1.5"/>
+  <rect class="barra" x="7" y="15" width="13" height="3" rx="1.5"/>
+  <rect class="barra" x="7" y="21" width="8"  height="3" rx="1.5"/>
+  <circle class="cupo" cx="23.5" cy="22.5" r="3.5"/>
+</svg>

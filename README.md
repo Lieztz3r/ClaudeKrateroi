@@ -63,6 +63,7 @@ cupo liberado
   → agente CAPACIDAD        ¿alcanza a reasignarse? (horas de aviso + causa)
   → motor determinista      elegibilidad y orden. Sin IA.
   → agente EMPAREJAMIENTO   propone candidato y pide autorización
+  → agente VIGÍA (n8n)      levanta el ticket y lo reparte a quien le toca
   → PERSONA FUNCIONARIA     autoriza  ← aquí se detiene todo
   → backend                 bloquea y oferta, en una transacción
   → agente BARRERAS         interpreta la respuesta en lenguaje natural
@@ -240,7 +241,7 @@ pueda dejar el sistema en un estado inválido.
 ```bash
 npm install          # solo @anthropic-ai/sdk
 npm run datos        # regenera los JSON desde el PDF oficial
-npm test             # 40 pruebas, incluidas las de cumplimiento y las de debug
+npm test             # 56 pruebas: reglas, cumplimiento, debug, reparto y servidor
 npm run demo         # ronda completa, dos veces, con la comparación
 npm run panel        # dashboard en http://localhost:8080
 ```
@@ -254,36 +255,83 @@ agentivo completo.
 Con la clave puesta usa `claude-opus-5` con pensamiento adaptativo, `effort` configurable
 y respaldo server-side ante rechazo del clasificador de seguridad.
 
+### Configuración
+
+**Cero datos de operación escritos en el código.** Puertos, orígenes, URLs, claves y la
+nómina de funcionarios salen todos de variables de entorno; lo único que vive en el código
+son valores por defecto seguros para desarrollo local, declarados en un solo archivo
+(`src/config.mjs`).
+
+```bash
+cp .env.example .env       # ninguna variable es obligatoria
+npm run config:validar     # dice si algo está mal antes de arrancar
 ```
-CLAUDE_MODEL=claude-opus-5     ANTHROPIC_API_KEY=...
-CLAUDE_ESFUERZO=medium         SERVICIO_SALUD=Antofagasta
-MODO_MOCK=true                 SEMILLA=20260806
+
+Ninguna variable es obligatoria —sin configurar nada el sistema arranca en MOCK— pero una
+variable **presente y mal formada detiene el arranque**: un `ORIGENES_PERMITIDOS` mal escrito
+produciría un servidor que cree estar protegido y no lo está, y eso es peor que no arrancar.
+
 ```
+ANTHROPIC_API_KEY=...          PUERTO=8080
+CLAUDE_MODEL=claude-opus-5     ORIGENES_PERMITIDOS=            (vacío = mismo origen)
+CLAUDE_ESFUERZO=medium         LIMITE_POR_MINUTO=240
+MODO_MOCK=true                 N8N_WEBHOOK_URL=                (vacío = solo sondeo)
+SEMILLA=20260806               MINUTOS_RESERVA_TICKET=15
+SERVICIOS_SALUD=M. Norte,…     FUNCIONARIOS=[{"id":"some-01",…}]
+```
+
+`.env` está en `.gitignore`. La clave de API **nunca** cruza al navegador, y hay una prueba
+que revisa el estado completo que consume el panel para verificarlo.
 
 ---
 
-## Agente de vigilancia (n8n)
+## Agente de vigilancia (n8n) y bandejas por persona
 
 El panel es reactivo: alguien tiene que estar mirándolo. Una bolsa de cupos no espera —un
 cupo liberado a las 19:00 de un viernes, si nadie lo mira, se pierde.
 
-El flujo de `n8n/flujo-vigia-cupos.json` revisa la bolsa cada 5 minutos, la convierte en
-tickets clasificados por severidad, barre automáticamente lo que es legítimo automatizar y
-avisa cuando hace falta una persona.
+Y hay un problema anterior, más aburrido y más grave: una bolsa que **todos** pueden ver no
+es responsabilidad de **nadie**. Por eso el agente ya no solo detecta: reparte.
 
 ```
-detectar → clasificar → priorizar → empujar hasta la compuerta  │  AUTORIZAR
-              el agente de n8n hace todo esto                    │  una persona
+detectar → clasificar → priorizar → REPARTIR → empujar hasta la compuerta │ AUTORIZAR
+                    el agente de n8n hace todo esto                       │ una persona
 ```
+
+**El reparto es determinista y explicable**, no un round-robin que depende del orden de
+llegada: primero por Servicio de Salud —un cupo de M. Norte solo puede caerle a quien opera
+M. Norte—, después por carga, y el empate lo decide el identificador del ticket. El mismo
+caso cae siempre en la misma persona mientras la carga no cambie, así que el agente no lo
+reasigna de un barrido a otro.
+
+| Pieza | Qué aporta |
+|---|---|
+| `id` estable por ticket | n8n deduplica: no avisa cinco veces por el mismo cupo |
+| `asignadoA` | el aviso va a una persona, no a un canal general |
+| tomar / soltar, con reserva que vence | dos funcionarios no trabajan el mismo caso |
+| `minutosSinTomar` + `debeEscalar` | un crítico sin dueño escala solo a jefatura |
+
+**Tiempo real en las dos direcciones.** El backend publica un canal SSE (`/api/eventos`) que
+mantiene el panel al día sin recargar, y empuja al webhook de n8n (`N8N_WEBHOOK_URL`) en el
+momento en que se abre una compuerta o la equidad sale regresiva. El sondeo de 5 minutos se
+conserva como red de seguridad: si el panel estuvo caído, el barrido siguiente recupera lo
+que se perdió.
+
+**Tomar un ticket no autoriza nada.** Reserva el caso para que dos personas no trabajen lo
+mismo, y nada más: el cupo no se mueve, no se emite oferta y la compuerta sigue igual de
+cerrada. Hay una prueba que lo verifica midiendo el estado antes y después.
 
 **No existe ninguna ruta que apruebe.** No es que el flujo "decida no usarla":
-`src/api/vigilancia.mjs` no exporta nada que resuelva una aprobación, y
-`POST /api/vigilancia/barrer` se detiene apenas abre una autorización pendiente. Tres
-pruebas lo verifican.
+`src/api/vigilancia.mjs` y `src/api/bandejas.mjs` no exportan nada que resuelva una
+aprobación, y `POST /api/vigilancia/barrer` se detiene apenas abre una autorización
+pendiente. Cinco pruebas lo verifican.
+
+Lo que sale del proceso hacia n8n va **minimizado**: un filtro elimina de raíz las claves que
+puedan identificar a una persona (`paciente*`, `rut`, `nombre`, `teléfono`, `lectura`,
+`preconsulta`). Viajan códigos internos y el motivo; nada más.
 
 ```bash
-npm run n8n:levantar    # usa la instancia de Desktop\VSC
-8n-local
+npm run n8n:levantar    # usa la instancia de Desktop\VSC\n8n-local
 npm run panel
 # http://localhost:5678 → Import from File → n8n/flujo-vigia-cupos.json → activar
 ```
@@ -293,9 +341,11 @@ Ver [`n8n/README.md`](n8n/README.md) y [`REQUIREMENTS.md`](REQUIREMENTS.md).
 ---
 
 **Gráficos:** SVG en línea, sin librerías. La paleta se validó con el script del skill de
-dataviz **contra las superficies reales de este panel** (`#f6f6f6` claro / `#090909` oscuro),
-no contra las del ejemplo: categórica 1-3 en todos los pares, rampa ordinal de 3 pasos y
-divergente azul/rojo pasan todos los checks en ambos modos.
+dataviz **contra las superficies reales de este panel**, y se volvió a validar al cambiar los
+tokens (tarjeta blanca en claro, `#1c232b` en oscuro): categórica 1-3 en todos los pares,
+rampa ordinal de 3 pasos y divergente azul/rojo pasan todos los checks en ambos modos. El
+único WARN es el verde sobre tarjeta blanca (2,82:1), que exige relieve — y lo tiene: cada
+gráfico lleva etiqueta de valor visible y su gemela en tabla.
 
 | Gráfico | Forma | Por qué esa |
 |---|---|---|
@@ -315,10 +365,10 @@ Cada gráfico trae su **gemela en tabla** (botón "Ver tabla"), tooltip por marc
 
 | Norma | Cómo se aborda |
 |---|---|
-| **Ley 21.719** (vig. 01-12-2026) — derecho a no ser objeto de decisiones automatizadas | El sistema propone; una persona autoriza. Prueba automatizada que falla si se introduce auto-ejecución. |
+| **Ley 21.719** (vig. 01-12-2026) — derecho a no ser objeto de decisiones automatizadas | El sistema propone; una persona autoriza. El agente reparte y avisa, pero no cruza la compuerta: repartir no es autorizar, y hay pruebas que lo miden. |
 | **Ley 20.584** — ficha clínica | La preconsulta no entra a la ficha sin validación profesional. Al modelo no le llega ningún dato clínico. |
-| **Ley 19.628** (régimen vigente) | Datos 100 % sintéticos; ningún RUT, nombre, teléfono ni documento real. |
-| **Ley 21.663** — ciberseguridad | Allowlist fija de herramientas, validación de entradas en el backend, auditoría append-only, secretos solo del lado servidor. |
+| **Ley 19.628** (régimen vigente) | Datos 100 % sintéticos; ningún RUT, nombre, teléfono ni documento real. Lo que sale hacia n8n va minimizado por filtro de claves, con prueba. |
+| **Ley 21.663** — ciberseguridad | Allowlist fija de herramientas, validación de entradas y de configuración al arrancar, CSP sin scripts en línea, CORS por lista exacta sin comodines, techo de peticiones por IP, estáticos con lista blanca y sin salir de `/web`, auditoría append-only, secretos solo del lado servidor. |
 | **Ley 20.285** — transparencia activa | La tasa de completitud por establecimiento se publica en vez de castigar al paciente. |
 | **OWASP LLM Top 10** | Texto libre tratado como dato y nunca como instrucción; sin SQL ni URLs arbitrarias; techos de pasos, tokens y tiempo. |
 
@@ -334,15 +384,25 @@ jurídica del prestador.
 datos/crudos/        PDF oficial del MINSAL (fuente primaria, versionada)
 datos/procesados/    10 JSON con procedencia y sha256
 scripts/             extractor de PDF a JSON, cero dependencias
+src/config.mjs       configuración única, validada al arrancar
 src/datos/           carga de fuentes reales + generador de cohorte calibrada
 src/dominio/         motor determinista: elegibilidad, orden, pasaporte, equidad
 src/agentes/         cliente de Claude (+ modo MOCK), equipo y ciclo agentivo
 src/motor/           orquestador transaccional, compuerta humana, ronda
 src/api/             servidor sin dependencias + sesión interactiva del panel
+  ├ servidor.mjs     rutas, cabeceras de seguridad, CORS, techo por IP, estáticos
+  ├ sesion.mjs       la ronda del panel, que se detiene en la compuerta
+  ├ vigilancia.mjs   estado → tickets accionables (superficie del agente)
+  ├ bandejas.mjs     reparto por Servicio y carga, reserva y escalamiento
+  └ eventos.mjs      bus SSE al panel + empujón minimizado a n8n
 src/debug.mjs        parámetros acotados del modo debug
 n8n/                 agente de vigilancia (flujo importable + guía)
-web/index.html       dashboard
-tests/               40 pruebas: reglas, cumplimiento, modo debug y límite de n8n
+web/                 panel sin build: 1 CSS + módulos ES, cero recursos externos
+  ├ estilos.css      sistema de diseño (tokens portados de CUPO-K)
+  ├ js/app.js        registro de módulos, cabecera, navegación, tiempo real
+  ├ js/graficos.js   SVG en línea, sin librerías
+  └ js/vistas/       una por sección: operación, bandeja, panorama, equidad…
+tests/               56 pruebas: reglas, cumplimiento, debug, reparto y servidor
 ```
 
 ---
@@ -352,33 +412,59 @@ tests/               40 pruebas: reglas, cumplimiento, modo debug y límite de n
 Construido y verificado: pipeline de datos reales, motor determinista, equipo de 6
 agentes con allowlist por agente, orquestador transaccional en SQLite con compuerta
 humana, auditoría append-only, auditoría de equidad, valorización económica con anclajes
-citados, modo debug acotado, dashboard web operativo, agente de vigilancia en n8n, demo
-comparada y 40 pruebas.
+citados, modo debug acotado, panel de operación con bandejas por persona, reparto
+determinista y tiempo real por SSE, agente de vigilancia en n8n con reparto y
+escalamiento, servidor endurecido con configuración validada al arrancar, demo comparada
+y 56 pruebas.
+
+⚠️ Sigue siendo un **prototipo de laboratorio**. La identidad del funcionario se *declara* en
+el panel y el backend solo verifica que exista en la nómina configurada: eso alcanza para
+repartir la bandeja y para dejar un responsable en la auditoría, pero **no es autenticación**.
+Antes de un piloto con datos reales hay que resolver autenticación fuerte, TLS y persistencia
+de la auditoría, además de la revisión jurídica del prestador.
 
 ### Interfaz
 
-El panel tiene seis pestañas —Panorama, Operación, Equidad, Impacto, Auditoría y Debug—
-más una tira de recorrido que muestra en qué etapa del flujo está la ronda, con la
-compuerta humana marcada en otro color.
+El panel es una **aplicación de operación**, no un tablero de lectura: cabecera fija con el
+modo y el perfil activo, navegación lateral con contador por sección, y una bandeja de dos
+columnas —la cola a la izquierda, la decisión a la derecha— donde el trabajo efectivamente
+ocurre. Siete secciones: Bandeja de operación, Mis tickets, Panorama, Equidad, Impacto,
+Auditoría y Cuarto de máquinas. La tira de recorrido sigue arriba, con la compuerta humana
+marcada en otro color.
 
-El sistema de diseño reúne patrones de proyectos propios, **solo maquetación y tokens,
-sin logos ni imágenes**:
+El sistema de diseño viene del prototipo de interfaz **CUPO-K**: escala de color en `oklch`,
+radios, tipografía IBM Plex, tema claro/oscuro, tarjetas, badges, control segmentado, diálogo
+de confirmación y avisos flotantes. Se portó **en valor, no en framework** — el panel sigue
+sin build, sin Tailwind y sin descargar un solo byte de terceros.
 
-| Patrón reutilizado | Origen |
+| Del prototipo CUPO-K | Qué resuelve |
 |---|---|
-| Escala de color, radios, tipografía y tema claro/oscuro | `KrateroiPagina` |
-| Control segmentado y nota de fuente junto al dato | `MapaChileTodo` |
-| Secciones con `aria-label` + `hidden`, foco visible | `GaWD` |
+| Maqueta de aplicación (cabecera + lateral + bandeja) | el trabajo ocurre en una vista, no saltando entre pestañas |
+| Tarjeta de candidato con métricas grandes y traza | la decisión se toma con la evidencia a la vista |
+| Diálogo de rechazo con motivos | un "no" pasa a ser información auditable, no un silencio |
+| Avisos flotantes y estados vacíos | el sistema responde a cada acción, incluso cuando no hay nada que hacer |
+| Perfil activo en la cabecera | queda claro **a nombre de quién** se autoriza |
 
-**Cero recursos externos:** ninguna fuente ni imagen se descarga, así que el panel se ve
-igual sin red — que es exactamente la razón de existir del modo MOCK.
+**Cero recursos externos:** ninguna fuente ni imagen se descarga —IBM Plex se declara con
+respaldo de sistema— así que el panel se ve igual sin red, que es exactamente la razón de
+existir del modo MOCK. Los iconos son SVG en línea; el favicon es una marca propia.
 
-**Escalable:** agregar una pestaña es una entrada en el registro `PESTANAS` y nada más;
-el tablist, los paneles, el `aria` y la navegación por teclado se derivan de esa lista.
+**Sin datos personales en pantalla.** El candidato se identifica por su código interno: al
+panel, igual que al modelo, no le llega ningún nombre ni RUT. No es una limitación de la
+demo, es cómo tiene que verse un sistema que minimiza datos.
 
-**Accesible:** roles `tablist` / `tab` / `tabpanel`, navegación con flechas, Inicio y Fin,
-región `aria-live` para anunciar cambios, salto al contenido, foco visible y respeto por
-`prefers-reduced-motion`.
+**Escalable:** agregar una sección es una entrada en el registro `MODULOS` y un archivo en
+`web/js/vistas/`; la navegación, los contadores, el `aria` y el teclado se derivan de esa
+lista. La sección vive en el hash, así que recargar mantiene el lugar y un aviso del agente
+puede enlazar directo a la compuerta.
+
+**Accesible:** `aria-current` en la navegación, navegación con flechas, Inicio y Fin, región
+`aria-live` para anunciar cambios, salto al contenido, foco visible, diálogo modal nativo y
+respeto por `prefers-reduced-motion`.
+
+**En vivo:** el canal SSE mantiene el panel al día con lo que hacen las demás personas y el
+agente, con una insignia que dice si la conexión está activa. Si se cae, el panel lo muestra
+y reconecta solo.
 
 **Pendiente:** la corrida nacional de la auditoría de equidad sobre los 29 Servicios de
 Salud, donde sí hay dispersión territorial suficiente.

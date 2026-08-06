@@ -15,9 +15,15 @@
  * avisa; autorizar sigue siendo un acto de una persona con nombre, rol y huella
  * de evidencia. Hay una prueba que verifica que este modulo no exporte nada que
  * resuelva una aprobacion.
+ *
+ * Lo que si hace, y antes no: cada ticket sale con DUEÑO. Repartirlo por
+ * Servicio de Salud y por carga es lo que convierte una lista que todos miran
+ * —es decir, que no mira nadie— en la bandeja concreta de una persona. Ver
+ * `src/api/bandejas.mjs`.
  */
 
 import { param } from '../debug.mjs';
+import { panorama, repartir } from './bandejas.mjs';
 
 /** Severidad, para que el flujo de n8n pueda enrutar sin interpretar texto. */
 export const SEVERIDAD = Object.freeze({
@@ -138,16 +144,53 @@ export function tickets(estado, equidad = null) {
   const orden = { CRITICO: 0, ALTO: 1, MEDIO: 2, INFO: 3 };
   t.sort((a, b) => orden[a.severidad] - orden[b.severidad]);
 
+  // Reparto. Cada ticket sale con id estable, dueño, reserva y antiguedad. El
+  // id estable es lo que permite que n8n deduplique en vez de avisar cinco
+  // veces por el mismo cupo, y que una reserva sobreviva al barrido siguiente.
+  const repartidos = t.map(repartir);
+  const bandejas = panorama(repartidos);
+
   return {
     generadoEn: new Date().toISOString(),
     resumen: {
-      total: t.length,
-      criticos: t.filter((x) => x.severidad === SEVERIDAD.CRITICO).length,
-      automatizables: t.filter((x) => x.accionAutomatizable).length,
-      requierenPersona: t.filter((x) => !x.accionAutomatizable).length,
+      total: repartidos.length,
+      criticos: repartidos.filter((x) => x.severidad === SEVERIDAD.CRITICO).length,
+      automatizables: repartidos.filter((x) => x.accionAutomatizable).length,
+      requierenPersona: repartidos.filter((x) => !x.accionAutomatizable).length,
       cuposSinProcesar: sinProcesar.length,
       cuposConfirmados: estado.metricas.cuposConfirmados,
+      sinTomar: bandejas.sinTomar,
+      porEscalar: bandejas.porEscalar,
     },
-    tickets: t,
+    bandejas: bandejas.personas,
+    tickets: repartidos,
+  };
+}
+
+/**
+ * Tickets de una sola persona.
+ *
+ * Es la vista que consume su bandeja en el panel y la que el agente usa para
+ * dirigir el aviso a quien corresponde en vez de mandarlo a un canal general
+ * donde se pierde.
+ *
+ * @param {object} estado
+ * @param {object|null} equidad
+ * @param {string} funcionarioId
+ */
+export function bandejaDe(estado, equidad, funcionarioId) {
+  const todo = tickets(estado, equidad);
+  const mios = todo.tickets.filter((x) => x.asignadoA?.id === funcionarioId || x.tomadoPor === funcionarioId);
+
+  return {
+    generadoEn: todo.generadoEn,
+    funcionarioId,
+    resumen: {
+      total: mios.length,
+      criticos: mios.filter((x) => x.severidad === SEVERIDAD.CRITICO).length,
+      requierenPersona: mios.filter((x) => !x.accionAutomatizable).length,
+      tomados: mios.filter((x) => x.tomadoPor === funcionarioId).length,
+    },
+    tickets: mios,
   };
 }

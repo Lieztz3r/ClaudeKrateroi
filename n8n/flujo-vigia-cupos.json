@@ -1,5 +1,5 @@
 {
-  "id": "vigiacupos000001",
+  "id": "vigiacupos000002",
   "name": "Vigia de la bolsa de cupos",
   "nodes": [
     {
@@ -17,10 +17,23 @@
       "name": "Cada 5 minutos",
       "type": "n8n-nodes-base.scheduleTrigger",
       "typeVersion": 1.2,
-      "position": [
-        -620,
-        300
-      ]
+      "position": [-860, 420],
+      "notes": "Red de seguridad. Si el panel estuvo caido y se perdio un webhook, el barrido siguiente lo recupera."
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "cupo-liberado",
+        "responseMode": "onReceived",
+        "options": {}
+      },
+      "id": "a1000000-0000-4000-8000-000000000010",
+      "name": "Empujon del panel",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [-860, 620],
+      "webhookId": "b7c1e2f0-0000-4000-8000-00000000cupo",
+      "notes": "Tiempo real. El backend llama aqui en cuanto se abre una compuerta o la equidad sale REGRESIVA. Configurar N8N_WEBHOOK_URL en el panel apuntando a esta ruta."
     },
     {
       "parameters": {
@@ -33,24 +46,18 @@
       "name": "Leer tickets",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
-      "position": [
-        -400,
-        300
-      ],
+      "position": [-620, 520],
       "notes": "El panel corre en el host, no en el contenedor: por eso host.docker.internal y no localhost."
     },
     {
       "parameters": {
-        "jsCode": "// Triage. Separa lo que un proceso automatico PUEDE hacer de lo que\n// obligatoriamente tiene que hacer una persona.\n//\n// El corte no es una preferencia de diseno: cruzar la compuerta humana sin una\n// persona chocaria con el derecho a no ser objeto de decisiones automatizadas\n// que la Ley 21.719 reconoce desde el 01-12-2026.\n\nconst datos = $input.first().json;\nconst tickets = datos.tickets ?? [];\n\nconst automatizables = tickets.filter((t) => t.accionAutomatizable === true);\nconst humanos = tickets.filter((t) => t.accionAutomatizable !== true);\nconst criticosHumanos = humanos.filter((t) => t.severidad === 'CRITICO');\n\nreturn [{\n  json: {\n    generadoEn: datos.generadoEn,\n    resumen: datos.resumen,\n    hayTrabajoAutomatico: automatizables.length > 0,\n    hayQueAvisarAAlguien: criticosHumanos.length > 0,\n    cuposSinProcesar: datos.resumen.cuposSinProcesar,\n    automatizables,\n    humanos,\n    criticosHumanos,\n    // Texto listo para el canal de aviso, sin datos de ninguna persona.\n    aviso: criticosHumanos\n      .map((t) => `[${t.severidad}] ${t.tipo}: ${t.detalle}`)\n      .join('\\n'),\n  },\n}];"
+        "jsCode": "// Triage y reparto.\n//\n// Separa lo que un proceso automatico PUEDE hacer de lo que obligatoriamente\n// tiene que hacer una persona, y agrupa lo segundo POR DESTINATARIO. El corte\n// no es una preferencia de diseno: cruzar la compuerta humana sin una persona\n// chocaria con el derecho a no ser objeto de decisiones automatizadas que la\n// Ley 21.719 reconoce desde el 01-12-2026.\n//\n// El reparto ya viene resuelto del backend (`asignadoA`), que lo hace por\n// Servicio de Salud y por carga. Aqui solo se agrupa para avisar una vez a cada\n// persona en vez de mandar veinte mensajes sueltos a un canal general.\n\nconst datos = $input.first().json;\nconst tickets = datos.tickets ?? [];\n\n// Memoria entre ejecuciones: un ticket ya avisado no se vuelve a avisar. Sin\n// esto el sondeo de 5 minutos repetiria el mismo aviso indefinidamente y la\n// gente aprenderia a ignorarlo, que es la peor falla posible de una alerta.\nconst memoria = $getWorkflowStaticData('global');\nmemoria.avisados = memoria.avisados ?? {};\nconst ahora = Date.now();\nfor (const [id, ts] of Object.entries(memoria.avisados)) {\n  if (ahora - ts > 6 * 60 * 60 * 1000) delete memoria.avisados[id];\n}\n\nconst automatizables = tickets.filter((t) => t.accionAutomatizable === true);\nconst humanos = tickets.filter((t) => t.accionAutomatizable !== true);\nconst nuevosHumanos = humanos.filter((t) => !memoria.avisados[t.id]);\nconst criticos = nuevosHumanos.filter((t) => t.severidad === 'CRITICO');\nconst escalables = tickets.filter((t) => t.debeEscalar === true);\n\n// Un mensaje por persona, con SUS casos.\nconst porPersona = new Map();\nfor (const t of nuevosHumanos) {\n  const destino = t.asignadoA?.id ?? 'sin-asignar';\n  if (!porPersona.has(destino)) {\n    porPersona.set(destino, {\n      funcionarioId: destino,\n      nombre: t.asignadoA?.nombre ?? 'Sin asignar',\n      casos: [],\n    });\n  }\n  porPersona.get(destino).casos.push(t);\n  memoria.avisados[t.id] = ahora;\n}\n\nconst avisos = [...porPersona.values()].map((p) => ({\n  ...p,\n  criticos: p.casos.filter((c) => c.severidad === 'CRITICO').length,\n  // Texto listo para el canal, SIN datos de ninguna persona: solo codigos\n  // internos y el motivo. Misma minimizacion que se aplica al modelo.\n  mensaje: p.casos\n    .map((c) => `[${c.severidad}] ${c.tipo}${c.cupoId ? ' ' + c.cupoId : ''}: ${c.detalle}`)\n    .join('\\n'),\n}));\n\nreturn [{\n  json: {\n    generadoEn: datos.generadoEn,\n    resumen: datos.resumen,\n    bandejas: datos.bandejas,\n    hayTrabajoAutomatico: automatizables.length > 0,\n    hayQueAvisarAAlguien: avisos.length > 0,\n    hayQueEscalar: escalables.length > 0,\n    cuposSinProcesar: datos.resumen.cuposSinProcesar,\n    automatizables,\n    avisos,\n    criticos,\n    escalables,\n  },\n}];"
       },
       "id": "a1000000-0000-4000-8000-000000000003",
-      "name": "Triage de tickets",
+      "name": "Triage y reparto",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
-      "position": [
-        -180,
-        300
-      ]
+      "position": [-400, 520]
     },
     {
       "parameters": {
@@ -79,10 +86,7 @@
       "name": "Hay cupos sin procesar",
       "type": "n8n-nodes-base.if",
       "typeVersion": 2.2,
-      "position": [
-        60,
-        180
-      ]
+      "position": [-160, 260]
     },
     {
       "parameters": {
@@ -99,11 +103,36 @@
       "name": "Barrer hasta la compuerta",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
-      "position": [
-        280,
-        100
-      ],
-      "notes": "Procesa cupos liberados y SE DETIENE al abrir una autorizacion. Nunca aprueba."
+      "position": [80, 180],
+      "notes": "Procesa cupos liberados y SE DETIENE al abrir una autorizacion. Nunca aprueba: la ruta que aprobaria no existe en la API."
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:8080/api/equidad",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({}) }}",
+        "options": {
+          "timeout": 60000
+        }
+      },
+      "id": "a1000000-0000-4000-8000-000000000008",
+      "name": "Auditar equidad",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [300, 180],
+      "notes": "Tras cada barrido se reaudita el reparto. La auditoria no bloquea: publica."
+    },
+    {
+      "parameters": {
+        "jsCode": "// Cierre del ciclo: deja el registro de lo que hizo el agente en este barrido.\n// Si el veredicto de equidad sale REGRESIVO, se escala; no se matiza.\n\nconst r = $input.first().json;\nconst eq = r.equidad ?? {};\nconst regresivo = eq?.veredicto?.nivel === 'REGRESIVO';\n\nreturn [{\n  json: {\n    ok: true,\n    veredictoEquidad: eq?.veredicto?.nivel ?? 'SIN_DATOS',\n    correlacion: eq?.correlacionMedianaVsBrecha ?? null,\n    escalar: regresivo,\n    mensaje: regresivo\n      ? `ESCALAR A COMITE: ${eq.veredicto.texto}`\n      : `Barrido completo. Equidad: ${eq?.veredicto?.nivel ?? 'sin datos'}.`,\n  },\n}];"
+      },
+      "id": "a1000000-0000-4000-8000-000000000009",
+      "name": "Registrar barrido",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [520, 180]
     },
     {
       "parameters": {
@@ -132,143 +161,106 @@
       "name": "Requiere una persona",
       "type": "n8n-nodes-base.if",
       "typeVersion": 2.2,
-      "position": [
-        60,
-        440
-      ]
+      "position": [-160, 560]
     },
     {
       "parameters": {
-        "jsCode": "// Punto de aviso. Aqui se conecta el canal real del prestador: correo\n// institucional, Slack/Teams del SOME, o un ticket en la mesa de ayuda.\n//\n// El mensaje NO lleva datos personales: solo codigos internos y el motivo.\n// Es el mismo criterio de minimizacion que se aplica al contexto del modelo.\n\nconst d = $input.first().json;\n\nconsole.log('=== AVISO A PERSONA A CARGO ===');\nconsole.log(d.aviso);\n\nreturn [{\n  json: {\n    canal: 'PENDIENTE_DE_CONECTAR',\n    asunto: `Lista de espera: ${d.criticosHumanos.length} caso(s) requieren decision humana`,\n    cuerpo: d.aviso,\n    contieneDatosPersonales: false,\n    generadoEn: d.generadoEn,\n  },\n}];"
+        "fieldToSplitOut": "avisos",
+        "options": {}
+      },
+      "id": "a1000000-0000-4000-8000-000000000011",
+      "name": "Uno por persona",
+      "type": "n8n-nodes-base.splitOut",
+      "typeVersion": 1,
+      "position": [80, 480],
+      "notes": "Un elemento por funcionario. Sin esto el aviso va a un canal general y termina siendo responsabilidad de nadie."
+    },
+    {
+      "parameters": {
+        "jsCode": "// Punto de aviso DIRIGIDO. Aqui se conecta el canal real del prestador:\n// correo institucional, Slack/Teams del SOME, o un ticket en la mesa de ayuda.\n// Reemplazar este nodo por el del canal y mapear `destinatario` a la direccion\n// real de esa persona.\n//\n// El mensaje NO lleva datos personales del paciente: solo codigos internos y el\n// motivo. Es el mismo criterio de minimizacion que se aplica al contexto del\n// modelo, y lo verifica una prueba del backend.\n\nconst d = $input.first().json;\n\nconsole.log(`=== AVISO A ${d.nombre} (${d.funcionarioId}) ===`);\nconsole.log(d.mensaje);\n\nreturn [{\n  json: {\n    canal: 'PENDIENTE_DE_CONECTAR',\n    destinatario: d.funcionarioId,\n    nombre: d.nombre,\n    asunto: `Lista de espera: ${d.casos.length} caso(s) en tu bandeja` +\n      (d.criticos ? ` · ${d.criticos} critico(s)` : ''),\n    cuerpo: d.mensaje,\n    // Enlace directo a la seccion del panel donde se resuelve.\n    enlace: 'http://localhost:8080/#bandeja',\n    contieneDatosPersonales: false,\n  },\n}];"
       },
       "id": "a1000000-0000-4000-8000-000000000007",
-      "name": "Avisar a la persona a cargo",
+      "name": "Avisar a quien le toca",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
-      "position": [
-        280,
-        440
-      ]
+      "position": [300, 480]
     },
     {
       "parameters": {
-        "method": "POST",
-        "url": "http://host.docker.internal:8080/api/equidad",
-        "sendBody": true,
-        "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify({}) }}",
-        "options": {
-          "timeout": 60000
-        }
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "cond-escalar",
+              "leftValue": "={{ $json.hayQueEscalar }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
       },
-      "id": "a1000000-0000-4000-8000-000000000008",
-      "name": "Auditar equidad",
-      "type": "n8n-nodes-base.httpRequest",
-      "typeVersion": 4.2,
-      "position": [
-        500,
-        100
-      ],
-      "notes": "Tras cada barrido se reaudita el reparto. La auditoria no bloquea: publica."
+      "id": "a1000000-0000-4000-8000-000000000012",
+      "name": "Algo lleva mucho sin dueño",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [-160, 800]
     },
     {
       "parameters": {
-        "jsCode": "// Cierre del ciclo: deja el registro de lo que hizo el agente en este barrido.\n// Si el veredicto de equidad sale REGRESIVO, se escala; no se matiza.\n\nconst r = $input.first().json;\nconst eq = r.equidad ?? {};\nconst regresivo = eq?.veredicto?.nivel === 'REGRESIVO';\n\nreturn [{\n  json: {\n    ok: true,\n    veredictoEquidad: eq?.veredicto?.nivel ?? 'SIN_DATOS',\n    correlacion: eq?.correlacionMedianaVsBrecha ?? null,\n    escalar: regresivo,\n    mensaje: regresivo\n      ? `ESCALAR A COMITE: ${eq.veredicto.texto}`\n      : `Barrido completo. Equidad: ${eq?.veredicto?.nivel ?? 'sin datos'}.`,\n  },\n}];"
+        "jsCode": "// Escalamiento. Un ticket critico que nadie tomo despues del umbral deja de\n// ser un aviso a una persona y pasa a ser un problema de la jefatura de turno.\n//\n// Escalar tampoco aprueba nada: sube el aviso, no cruza la compuerta.\n\nconst d = $input.first().json;\nconst casos = d.escalables ?? [];\n\nreturn [{\n  json: {\n    canal: 'PENDIENTE_DE_CONECTAR',\n    destinatario: 'jefatura-de-turno',\n    asunto: `${casos.length} caso(s) crítico(s) sin tomar`,\n    cuerpo: casos\n      .map((c) => `[${c.severidad}] ${c.tipo}${c.cupoId ? ' ' + c.cupoId : ''}: ` +\n        `${c.minutosSinTomar} min sin que nadie lo tome. Asignado a ${c.asignadoA?.nombre ?? 'nadie'}.`)\n      .join('\\n'),\n    contieneDatosPersonales: false,\n  },\n}];"
       },
-      "id": "a1000000-0000-4000-8000-000000000009",
-      "name": "Registrar barrido",
+      "id": "a1000000-0000-4000-8000-000000000013",
+      "name": "Escalar a jefatura",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
-      "position": [
-        720,
-        100
-      ]
+      "position": [80, 800]
     }
   ],
   "connections": {
     "Cada 5 minutos": {
-      "main": [
-        [
-          {
-            "node": "Leer tickets",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
+      "main": [[{ "node": "Leer tickets", "type": "main", "index": 0 }]]
+    },
+    "Empujon del panel": {
+      "main": [[{ "node": "Leer tickets", "type": "main", "index": 0 }]]
     },
     "Leer tickets": {
-      "main": [
-        [
-          {
-            "node": "Triage de tickets",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
+      "main": [[{ "node": "Triage y reparto", "type": "main", "index": 0 }]]
     },
-    "Triage de tickets": {
+    "Triage y reparto": {
       "main": [
         [
-          {
-            "node": "Hay cupos sin procesar",
-            "type": "main",
-            "index": 0
-          },
-          {
-            "node": "Requiere una persona",
-            "type": "main",
-            "index": 0
-          }
+          { "node": "Hay cupos sin procesar", "type": "main", "index": 0 },
+          { "node": "Requiere una persona", "type": "main", "index": 0 },
+          { "node": "Algo lleva mucho sin dueño", "type": "main", "index": 0 }
         ]
       ]
     },
     "Hay cupos sin procesar": {
-      "main": [
-        [
-          {
-            "node": "Barrer hasta la compuerta",
-            "type": "main",
-            "index": 0
-          }
-        ],
-        []
-      ]
+      "main": [[{ "node": "Barrer hasta la compuerta", "type": "main", "index": 0 }], []]
     },
     "Barrer hasta la compuerta": {
-      "main": [
-        [
-          {
-            "node": "Auditar equidad",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
+      "main": [[{ "node": "Auditar equidad", "type": "main", "index": 0 }]]
     },
     "Auditar equidad": {
-      "main": [
-        [
-          {
-            "node": "Registrar barrido",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
+      "main": [[{ "node": "Registrar barrido", "type": "main", "index": 0 }]]
     },
     "Requiere una persona": {
-      "main": [
-        [
-          {
-            "node": "Avisar a la persona a cargo",
-            "type": "main",
-            "index": 0
-          }
-        ],
-        []
-      ]
+      "main": [[{ "node": "Uno por persona", "type": "main", "index": 0 }], []]
+    },
+    "Uno por persona": {
+      "main": [[{ "node": "Avisar a quien le toca", "type": "main", "index": 0 }]]
+    },
+    "Algo lleva mucho sin dueño": {
+      "main": [[{ "node": "Escalar a jefatura", "type": "main", "index": 0 }], []]
     }
   },
   "settings": {

@@ -17,12 +17,15 @@ import { indicadores, citaFuente } from '../datos/fuentes.mjs';
 import { CONFIG } from '../config.mjs';
 import { param, parametros, cuposRescatadosPorConfirmacion } from '../debug.mjs';
 import { impactoDeRonda, escenariosNacionales, ANCLAJES } from '../datos/valorizacion.mjs';
+import { clientesConectados, publicar } from './eventos.mjs';
+import { funcionarios, reiniciarReparto } from './bandejas.mjs';
 
 let sesion = null;
 
 /** Crea o reinicia la sesion del panel. */
 export function reiniciar({ pacientes } = {}) {
   reiniciarMock();
+  reiniciarReparto();
   const ronda = generarRonda({ pacientes: pacientes ?? param('pacientes') });
   sesion = {
     ronda,
@@ -32,6 +35,7 @@ export function reiniciar({ pacientes } = {}) {
     ultimaLectura: null,
     bitacora: [],
   };
+  publicar('RONDA_REINICIADA', { pacientes: ronda.pacientes.length, cupos: ronda.cupos.length });
   return estado();
 }
 
@@ -75,6 +79,17 @@ export function estado() {
     pendiente: s.pendiente,
     ofertaAbierta: s.ofertaAbierta,
     ultimaLectura: s.ultimaLectura,
+
+    // Quienes pueden operar la bandeja. Cuentas sinteticas, sin ningun dato
+    // personal real: el panel las usa para saber a nombre de quien autoriza.
+    // La API key jamas viaja aqui; hay una prueba que lo verifica.
+    funcionarios: funcionarios().map((f) => ({
+      id: f.id,
+      nombre: f.nombre,
+      rol: f.rol,
+      serviciosSalud: f.serviciosSalud,
+    })),
+    panelesConectados: clientesConectados(),
     bitacora: s.bitacora.slice(-40).reverse(),
     auditoria: s.orq
       .auditoria()
@@ -108,6 +123,12 @@ export async function procesarCupo(cupoId) {
     return { ok: true, resultado: 'NO_RECUPERABLE' };
   }
   anotar(`Cupo ${cupoId} publicado en la bolsa (${cupo.horas_aviso} h de aviso).`, 'ok');
+  publicar('CUPO_EN_BOLSA', {
+    cupoId,
+    especialidad: cupo.especialidad,
+    servicioSalud: cupo.servicio_salud,
+    horasDeAviso: cupo.horas_aviso,
+  });
 
   const r = await s.orq.correrAgente(
     'emparejamiento',
@@ -143,14 +164,42 @@ export async function procesarCupo(cupoId) {
   };
 
   anotar(`Propuesta lista para el cupo ${cupoId}: ${cand.paciente.id}, lugar ${cand.rango}. Requiere autorizacion.`, 'gate');
+
+  // Este es el unico evento que se EMPUJA al agente de vigilancia. Es tambien
+  // el unico que ningun proceso automatico puede resolver: la compuerta esta
+  // abierta y solo una persona la cruza. Avisar rapido es justamente lo que
+  // evita que el cupo se pierda esperando el sondeo siguiente.
+  publicar(
+    'COMPUERTA_ABIERTA',
+    {
+      cupoId,
+      especialidad: cupo.especialidad,
+      servicioSalud: cupo.servicio_salud,
+      horasDeAviso: cupo.horas_aviso,
+      requierePersona: true,
+    },
+    { empujar: true },
+  );
+
   return { ok: true, resultado: 'ESPERANDO_AUTORIZACION_HUMANA' };
 }
 
-/** Paso 3: la persona decide. Aprobar bloquea y oferta, en una transaccion. */
-export function resolverAprobacion(decision, revisor) {
+/**
+ * Paso 3: la persona decide. Aprobar bloquea y oferta, en una transaccion.
+ *
+ * El motivo del rechazo no es decorativo: es lo que convierte un "no" en
+ * informacion auditable sobre por que el motor propuso mal. Queda en la
+ * auditoria append-only junto al revisor que lo declaro.
+ *
+ * @param {'APROBAR'|'RECHAZAR'} decision
+ * @param {{id: string, rol: string}} revisor
+ * @param {string} [motivo]  Obligatorio en la practica al rechazar
+ */
+export function resolverAprobacion(decision, revisor, motivo) {
   const s = activa();
   if (!s.pendiente) return { ok: false, error: 'SIN_APROBACION_PENDIENTE' };
 
+  const cupoId = s.pendiente.cupoId;
   const r = s.orq.resolverAprobacion(s.pendiente.aprobacionId, decision, revisor);
   if (!r.ok) {
     anotar(`Autorizacion rechazada por el backend: ${r.error}`, 'error');
@@ -158,19 +207,30 @@ export function resolverAprobacion(decision, revisor) {
   }
 
   if (decision !== 'APROBAR') {
-    anotar(`${revisor.id} rechazo la propuesta del cupo ${s.pendiente.cupoId}. El cupo vuelve a la bolsa.`, 'aviso');
+    const razon = String(motivo ?? '').slice(0, 200);
+    s.orq.registrar(revisor.id, 'PROPUESTA_RECHAZADA_POR_PERSONA', {
+      cupoId,
+      aprobacionId: s.pendiente.aprobacionId,
+      motivo: razon || 'sin motivo declarado',
+    });
+    anotar(
+      `${revisor.id} rechazo la propuesta del cupo ${cupoId}${razon ? `: ${razon}` : ''}. El cupo vuelve a la bolsa.`,
+      'aviso',
+    );
     s.pendiente = null;
-    return { ok: true, estado: 'RECHAZADA' };
+    publicar('PROPUESTA_RECHAZADA', { cupoId, revisor: revisor.id, motivo: razon });
+    return { ok: true, estado: 'RECHAZADA', motivo: razon };
   }
 
   s.ofertaAbierta = {
     ofertaId: r.ofertaId,
-    cupoId: s.pendiente.cupoId,
+    cupoId,
     pacienteId: s.pendiente.pacienteId,
     especialidad: s.pendiente.especialidad,
   };
-  anotar(`${revisor.id} autorizo. Cupo ${s.pendiente.cupoId} bloqueado y oferta ${r.ofertaId} emitida.`, 'ok');
+  anotar(`${revisor.id} autorizo. Cupo ${cupoId} bloqueado y oferta ${r.ofertaId} emitida.`, 'ok');
   s.pendiente = null;
+  publicar('OFERTA_EMITIDA', { cupoId, ofertaId: r.ofertaId, revisor: revisor.id });
   return { ok: true, estado: 'APROBADA', ofertaId: r.ofertaId };
 }
 
@@ -206,8 +266,10 @@ export async function responderOferta(texto) {
         'Arma la ficha de preconsulta declarando la procedencia de cada campo.',
     );
     anotar(`Cupo ${cupoId} recuperado y confirmado para ${pacienteId}. Preconsulta generada.`, 'ok');
+    publicar('CUPO_CONFIRMADO', { cupoId, especialidad });
   } else {
     anotar(`${pacienteId} no puede tomar el cupo ${cupoId} (${lectura?.disponibilidad}). Vuelve a la bolsa; conserva su lugar.`, 'aviso');
+    publicar('OFERTA_NO_PROSPERA', { cupoId, disponibilidad: lectura?.disponibilidad ?? null, barrera: lectura?.barrera ?? null });
   }
 
   return {
@@ -300,6 +362,14 @@ export async function auditarEquidad() {
   const auditoria = s.orq.api.auditarRonda();
   s.equidad = auditoria;
   anotar(`Auditoria de equidad publicada: ${auditoria.veredicto.nivel}.`, auditoria.veredicto.nivel === 'REGRESIVO' ? 'error' : 'ok');
+
+  // Un veredicto regresivo escala solo: se empuja al agente para que abra el
+  // aviso al comite sin esperar a que alguien entre al panel a mirarlo.
+  publicar(
+    'EQUIDAD_AUDITADA',
+    { veredicto: auditoria.veredicto.nivel, correlacion: auditoria.correlacionMedianaVsBrecha },
+    { empujar: auditoria.veredicto.nivel === 'REGRESIVO' },
+  );
   return auditoria;
 }
 
