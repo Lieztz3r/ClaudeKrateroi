@@ -189,10 +189,34 @@ export const CONFIG = Object.freeze({
   // condicion de parada dura verificada por el backend, no una sugerencia en el
   // prompt del sistema.
   maxPasosPorAgente: num('AGENTE_MAX_PASOS', 8),
+
+  /**
+   * Techo de herramientas que un agente puede pedir en un solo turno.
+   *
+   * Acota el fan-out sin castigar el paralelismo legitimo: un modelo que pide
+   * tres lecturas a la vez esta siendo eficiente, no descontrolado. El piso
+   * efectivo es el tamaño de la allowlist del agente — no puede pedir mas
+   * herramientas distintas de las que tiene.
+   */
+  maxHerramientasPorTurno: num('AGENTE_MAX_HERRAMIENTAS_TURNO', 6),
   maxDelegacionesPorRonda: num('SUPERVISOR_MAX_DELEGACIONES', 8),
   maxTokensSalida: num('AGENTE_MAX_TOKENS', 2000),
   timeoutHerramientaMs: num('AGENTE_TIMEOUT_HERRAMIENTA_MS', 8000),
-  timeoutEjecucionMs: num('AGENTE_TIMEOUT_EJECUCION_MS', 60000),
+
+  /**
+   * Techo de tiempo por invocacion de agente.
+   *
+   * 300 s y no 60: un modelo de razonamiento tarda entre quince y treinta
+   * segundos por turno, y el agente de emparejamiento necesita seis. Con 60 s
+   * —el valor anterior, calibrado contra un modelo rapido— la ronda se caia por
+   * reloj a mitad de camino aunque todo funcionara.
+   *
+   * Subirlo no relaja el control de gasto: el techo de tokens lo fijan
+   * `maxPasosPorAgente` x `maxTokensSalida`, no el cronometro. Este limite
+   * existe para que un agente colgado no bloquee la sesion, no para acotar la
+   * factura.
+   */
+  timeoutEjecucionMs: num('AGENTE_TIMEOUT_EJECUCION_MS', 300000),
   maxCandidatosEvaluados: num('MAX_CANDIDATOS', 6),
 
   // -- Reglas de negocio ----------------------------------------------------

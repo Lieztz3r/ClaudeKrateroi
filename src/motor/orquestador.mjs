@@ -334,10 +334,29 @@ export function crearOrquestador(ronda, opciones = {}) {
           pasaporte: c2.pasaporte.estado,
           huella: c2.huella,
         })),
-        descartados: resultado.descartados.map((d) => ({
-          pacienteId: d.pacienteId,
-          codigos: d.motivos.map((m) => m.codigo),
-        })),
+        // Los descartes van AGREGADOS por codigo de regla, no uno por uno.
+        //
+        // Con una cohorte de 900 personas esta lista traia ~874 registros
+        // individuales, y un resultado de herramienta se reenvia integro en cada
+        // turno posterior de la conversacion: seis turnos multiplicaban por seis
+        // el mismo bloque. Medido contra Claude Opus 5, un solo cupo consumia
+        // 94.021 tokens de entrada, la inmensa mayoria repitiendo esa lista.
+        //
+        // Y la lista tampoco servia mejor: la pregunta que el agente tiene que
+        // poder contestar es "por que se descarto al resto", y eso lo responde
+        // el reparto por causal, no 874 identificadores. Se conservan unos pocos
+        // ejemplos para que la explicacion pueda ser concreta.
+        descartados: {
+          total: resultado.descartados.length,
+          porCodigo: resultado.descartados.reduce((acc, d) => {
+            for (const m of d.motivos) acc[m.codigo] = (acc[m.codigo] ?? 0) + 1;
+            return acc;
+          }, {}),
+          ejemplos: resultado.descartados.slice(0, 3).map((d) => ({
+            pacienteId: d.pacienteId,
+            codigos: d.motivos.map((m) => m.codigo),
+          })),
+        },
       };
     },
 

@@ -17,7 +17,7 @@
  */
 
 import { CONFIG } from '../config.mjs';
-import { conversar, reiniciarAgenteMock } from './cliente.mjs';
+import { conversar, reiniciarAgenteMock, ErrorProveedor } from './cliente.mjs';
 
 // -----------------------------------------------------------------------------
 // Prompts de sistema
@@ -575,8 +575,22 @@ export async function ejecutarAgente({ agenteId, objetivo, catalogo, auditar }) 
   const uso = { entrada: 0, salida: 0, cacheEscritura: 0, cacheLectura: 0 };
   let ultimoTexto = '';
 
+  // El corte por tiempo sale con codigo estable, igual que un fallo del
+  // proveedor: si llega al panel como "Error interno del servidor", quien opera
+  // no tiene forma de saber que el agente se quedo sin reloj y no que el sistema
+  // este roto. Son diagnosticos opuestos.
   const limite = new Promise((_, rechazar) =>
-    setTimeout(() => rechazar(new Error('TIMEOUT_EJECUCION')), CONFIG.timeoutEjecucionMs).unref(),
+    setTimeout(
+      () =>
+        rechazar(
+          new ErrorProveedor(
+            'TIMEOUT_EJECUCION',
+            `El agente ${agenteId} supero los ${Math.round(CONFIG.timeoutEjecucionMs / 1000)} s de ejecucion. ` +
+              'Sube AGENTE_TIMEOUT_EJECUCION_MS o baja CLAUDE_ESFUERZO.',
+          ),
+        ),
+      CONFIG.timeoutEjecucionMs,
+    ).unref(),
   );
 
   for (let paso = 1; paso <= CONFIG.maxPasosPorAgente; paso += 1) {
@@ -609,8 +623,23 @@ export async function ejecutarAgente({ agenteId, objetivo, catalogo, auditar }) 
       return { estado: respuesta.razonFin === 'max_tokens' ? 'TRUNCADO' : 'COMPLETADO', pasos: paso, texto: ultimoTexto, uso };
     }
 
-    if (llamadas.length > 3) {
-      auditar({ tipo: 'LIMITE_EXCEDIDO', agente: agenteId, detalle: 'mas de 3 herramientas en un turno' });
+    // Techo de fan-out por turno. Sigue siendo una parada dura —el limite lo
+    // verifica el backend, no lo negocia el prompt— pero el umbral estaba en 3,
+    // calibrado contra un modelo que no paralelizaba. Un modelo que si lo hace
+    // pide varias herramientas de golpe de forma legitima y quedaba abortado
+    // entero: una eficiencia del modelo se convertia en un fallo del sistema.
+    //
+    // El techo se ata al tamaño de la allowlist del agente: no puede pedir mas
+    // herramientas distintas de las que tiene, y repetir la misma sigue acotado.
+    const techoTurno = Math.max(CONFIG.maxHerramientasPorTurno, permitidas.length);
+    if (llamadas.length > techoTurno) {
+      auditar({
+        tipo: 'LIMITE_EXCEDIDO',
+        agente: agenteId,
+        detalle: `${llamadas.length} herramientas en un turno, techo ${techoTurno}`,
+        // Sin los nombres, un abort asi no se puede diagnosticar despues.
+        solicitadas: llamadas.map((l) => l.nombre),
+      });
       return { estado: 'DETENIDO_POR_LIMITE', pasos: paso, texto: ultimoTexto, uso };
     }
 
